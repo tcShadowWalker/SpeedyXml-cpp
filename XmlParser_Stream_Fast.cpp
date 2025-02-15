@@ -32,7 +32,7 @@ private:
 		InText,
 		InOpenTag,
 	};
-	S s = InText; // TODO XmlHeader
+	S s = XmlHeader;
 	std::size_t curPos = 0;
 	std::string lastBuffer;
 	std::vector<XmlAttribute> attrs;
@@ -61,6 +61,7 @@ bool XmlStreamParser::feedInput (const char *data, int nBytes)
 	else if (s == XmlHeader) {
 		c = handleXmlHeader(c, ce);
 		if (!c) { return false; }
+		s = InText;
 	}
 	
 	_Parse_Text:
@@ -68,6 +69,7 @@ bool XmlStreamParser::feedInput (const char *data, int nBytes)
 		auto *endText = (const char *)memchr(c, '<', ce - c);
 		if (endText == nullptr) { // InText crosses buffer boundary
 			lastBuffer.append(c, ce);
+			curPos += nBytes;
 			return true;
 		}
 		if (!lastBuffer.empty()) { // Text crossed buffer boundary.
@@ -86,10 +88,19 @@ bool XmlStreamParser::feedInput (const char *data, int nBytes)
 		if (endTag == nullptr) { // Opening tag across buffer boundary.
 			lastBuffer.append(c, ce);
 			s = InOpenTag;
+			curPos += nBytes;
 			return true;
 		}
-		if (!handleTag(c, endTag))
-			return false;
+		if (!lastBuffer.empty()) { // Had tag across buffer boundary. Need to copy current remainder.
+			lastBuffer.append(c, endTag+1);
+			if (!handleTag(lastBuffer.data(), lastBuffer.data() + lastBuffer.size() - 1))
+				return false;
+			lastBuffer.clear();
+		}
+		else {
+			if (!handleTag(c, endTag))
+				return false;
+		}
 		c = endTag;
 		goto _Parse_Text; // Parsed OpeningTag; we're back to another Text.
 	}
@@ -98,20 +109,13 @@ bool XmlStreamParser::feedInput (const char *data, int nBytes)
 
 const char *XmlStreamParser::handleXmlHeader (const char *headStart, const char *end)
 {
-	const char *start = (const char*)memchr(headStart, '<', end - headStart);
-	if (!start) {
-		malformedXml("Not a valid xml file: No header or start tag in first buffer");
-		return nullptr;
-	}
-	if (start == headStart) {
-		if (strcmp(start, "<?xml ") == 0) { // Have xml header
-			const char *x = (const char*)memmem(start, end - start, " ?>", 3);
-			if (!x) {
-				malformedXml("Did not find end of XmlHeader");
-				return nullptr;
-			}
-			return x + 3;
+	if (strncmp(headStart, "<?xml ", 6) == 0) { // If we have an Xml header, it must be at the first byte.
+		const char *x = (const char*)memmem(headStart, end - headStart, " ?>", 3);
+		if (!x) {
+			malformedXml("Did not find end of XmlHeader");
+			return nullptr;
 		}
+		return x + 3;
 	}
 	return headStart;
 }
