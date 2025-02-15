@@ -46,7 +46,8 @@ private:
 	}
 	
 	bool handleTag (const char *openTagStart, const char *end);
-	bool handleXmlHeader (const char *headStart, const char *end);
+	bool parseAttributes(const char *c, const char *end);
+	const char *handleXmlHeader (const char *headStart, const char *end);
 };
 
 bool XmlStreamParser::feedInput (const char *data, int nBytes)
@@ -58,8 +59,8 @@ bool XmlStreamParser::feedInput (const char *data, int nBytes)
 		goto _SearchOpeningTag_Close;
 	}
 	else if (s == XmlHeader) {
-		if (!handleXmlHeader(c, ce))
-			return false;
+		c = handleXmlHeader(c, ce);
+		if (!c) { return false; }
 	}
 	
 	_Parse_Text:
@@ -95,10 +96,61 @@ bool XmlStreamParser::feedInput (const char *data, int nBytes)
 	return true;
 }
 
-bool XmlStreamParser::handleXmlHeader (const char *headStart, const char *end)
+const char *XmlStreamParser::handleXmlHeader (const char *headStart, const char *end)
 {
-	// TODO
-	return false;
+	const char *start = (const char*)memchr(headStart, '<', end - headStart);
+	if (!start) {
+		malformedXml("Not a valid xml file: No header or start tag in first buffer");
+		return nullptr;
+	}
+	if (start == headStart) {
+		if (strcmp(start, "<?xml ") == 0) { // Have xml header
+			const char *x = (const char*)memmem(start, end - start, " ?>", 3);
+			if (!x) {
+				malformedXml("Did not find end of XmlHeader");
+				return nullptr;
+			}
+			return x + 3;
+		}
+	}
+	return headStart;
+}
+
+bool XmlStreamParser::parseAttributes(const char *c, const char *end) {
+	XmlAttribute at;
+	while(true) {
+		for(;; ++c) { // Skip spaces.
+			if (c  == end) { return true; }
+			if (*c == ' ') { continue; }
+			break;
+		}
+		if (*c == '=' || *c == '&' || *c == '<')
+			return malformedXml("Bad opening tag: Unexpected character in attribute list");
+		
+		const char *partStart = c;
+		const char *atKeyEnd = (const char *)memchr(partStart, '=', end - partStart);
+		
+		if (!atKeyEnd) { return malformedXml("Bad attribute key: Expected Equal sign"); }
+		c = atKeyEnd+1;
+		
+		for(--atKeyEnd; *atKeyEnd == ' '; --atKeyEnd) {} // Skip spaces after Attr key
+		at.key = std::string_view(partStart, atKeyEnd+1);
+		
+		for(;; ++c) { // Skip spaces until attribute value
+			if (c  == end) { return malformedXml("Bad opening tag attribute value start"); }
+			if (*c == ' ') { continue; }
+			break;
+		}
+		if (*c != '"') { return malformedXml("Bad attribute value: Expected quotation mark"); }
+		partStart = ++c;
+		
+		c = (const char *)memchr(partStart, '"', end - partStart);
+		if (!c) { return malformedXml("Bad attribute value: Expected quotation mark at end"); }
+		
+		at.value = std::string_view(partStart, c);
+		attrs.emplace_back(at);
+		++c;
+	}
 }
 
 bool XmlStreamParser::handleTag (const char *openTagStart, const char *end)
@@ -114,42 +166,8 @@ bool XmlStreamParser::handleTag (const char *openTagStart, const char *end)
 		--end;
 	auto *tagNameE = (const char *)memchr(openTagStart, ' ', end - openTagStart);
 	if (tagNameE) { // Parse attributes
-		const char *c = tagNameE;
-		XmlAttribute at;
-		while(true) {
-			for(;; ++c) { // Skip spaces.
-				if (c  == end) { goto endOfAttribList; }
-				if (*c == ' ') { continue; }
-				break;
-			}
-			if (*c == '=' || *c == '&' || *c == '<')
-				return malformedXml("Bad opening tag: Unexpected character in attribute list");
-			
-			const char *partStart = c;
-			const char *atKeyEnd = (const char *)memchr(partStart, '=', end - partStart);
-			
-			if (!atKeyEnd) { return malformedXml("Bad attribute key: Expected Equal sign"); }
-			c = atKeyEnd+1;
-			
-			for(--atKeyEnd; *atKeyEnd == ' '; --atKeyEnd) {} // Skip spaces after Attr key
-			at.key = std::string_view(partStart, atKeyEnd+1);
-			
-			for(;; ++c) { // Skip spaces until attribute value
-				if (c  == end) { return malformedXml("Bad opening tag attribute value start"); }
-				if (*c == ' ') { continue; }
-				break;
-			}
-			if (*c != '"') { return malformedXml("Bad attribute value: Expected quotation mark"); }
-			partStart = ++c;
-			
-			c = (const char *)memchr(partStart, '"', end - partStart);
-			if (!c) { return malformedXml("Bad attribute value: Expected quotation mark at end"); }
-			
-			at.value = std::string_view(partStart, c);
-			attrs.emplace_back(at);
-			++c;
-		}
-		endOfAttribList: ;
+		if (!parseAttributes(tagNameE, end))
+			return false;
 	} else
 		tagNameE = end;
 	//
