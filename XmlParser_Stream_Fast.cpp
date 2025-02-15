@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string>
 #include <vector>
+#include <span>
 
 struct XmlAttribute {
 	std::string_view key, value;
@@ -23,13 +24,23 @@ private:
 		XmlHeader,
 		InText,
 		InOpenTag_Name,
+		InOpenTag_Attribute_Key_Begin,
+		InOpenTag_Attribute_Value,
 		InCloseTag,
 	};
 	S s = InText; // TODO XmlHeader
 	std::string curTagName;
 	std::vector<XmlAttribute> attrs;
+	struct {
+		std::string attribKey;
+	} bc;
 	
 	ParserInterface *cb = nullptr;
+	const char *errMsg = nullptr;
+	
+	void malformedXml (const char *err) {
+		this->errMsg = err;
+	}
 };
 
 void XmlStreamParser::feedInput (const char *data, int nBytes)
@@ -41,18 +52,19 @@ NextIter:
 		case XmlHeader:
 			// TODO
 			break;
-		case InOpenTag_Name: // Can only happen at start of function.
+		case InOpenTag_Name: { // Can only happen at start of function.
 			const char *tagStart = c;
 			for(; c < ce; ++c) {
 				if (*c == ' ') {
 					curTagName.append(tagStart, c);
-					s = InOpenTag_Attributes;
+					s = InOpenTag_Attribute_Key_Begin;
 					++c;
 					goto NextIter;
 				}
 				else if  (*c == '>') {
 					curTagName.append(tagStart, c);
 					cb->openTag(curTagName, {});
+					curTagName.clear();
 					s = InText;
 					++c;
 					goto NextIter;
@@ -63,28 +75,43 @@ NextIter:
 			curTagName.append(tagStart, c);
 			s = InOpenTag_Name;
 			return;
-		case InText:
+		}
+		case InText: {
 			if (*c == '<') {
 				++c;
 				s = InOpenTag_Name;
 			}
 			break;
-		case InOpenTag_Attributes:
-			_AttribParse:
+		}
+		case InOpenTag_Attribute_Key_Begin: {
+			const char *start = c;
 			for(;; ++c) {
 				if (c == ce) {
+					bc.attribKey.append(start, c);
+					return;
+				} else if (*c == ' ') { continue;
+				} else if (*c == '=') {
 					
-				} else if (c == ' ') { continue
-				} else if (c == '>') {
-					
+					s = InOpenTag_Attribute_Value;
+					break;
+				} else if (*c == '>') {
+					return malformedXml("Expected '=' for attribute assignment");
 				}
 			}
-			attrs
+		}
+		case InOpenTag_Attribute_Value: {
+			cb->openTag(curTagName, attrs);
+			curTagName.clear();
+			attrs.clear();
+		}
+			//attrs
+		//case InCloseTag:
 		}
 	}
 }
 
-int main (int argc, const char **argv) {
+int main (int argc, const char **argv)
+{
 	const char *fn = argv[1];
 	FILE *f = fopen(fn, "r");
 	if (!f) {
