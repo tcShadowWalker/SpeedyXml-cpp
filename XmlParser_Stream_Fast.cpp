@@ -1,5 +1,7 @@
 #include <iostream>
 #include <stdio.h>
+#include <string.h>
+#include <assert.h>
 #include <string>
 #include <vector>
 #include <span>
@@ -8,107 +10,167 @@ struct XmlAttribute {
 	std::string_view key, value;
 };
 
-class ParserInterface {
+class XmlParserInterface {
 public:
-	void openTag (std::string_view tagName, std::span<const XmlAttribute> attribs) {}
-	void closeTag (std::string_view tagName) {}
-	void charData (std::string_view data) {}
+	virtual void openTag (std::string_view tagName, std::span<const XmlAttribute> attribs) {}
+	virtual void closeTag (std::string_view tagName) {}
+	virtual void textData (std::string_view data) {}
 };
 
 class XmlStreamParser {
 public:
-	void feedInput (const char *data, int nBytes);
+	XmlStreamParser(XmlParserInterface *p) :cb(p) {}
+	
+	bool feedInput (const char *data, int nBytes);
+	
+	const char *getError() const { return errMsg; }
+	std::size_t getParseBytePos() const { return curPos; }
 	
 private:
 	enum S {
 		XmlHeader,
 		InText,
-		InOpenTag_Name,
-		InOpenTag_Attribute_Key_Begin,
-		InOpenTag_Attribute_Value,
-		InCloseTag,
+		InOpenTag,
 	};
 	S s = InText; // TODO XmlHeader
-	std::string curTagName;
+	std::size_t curPos = 0;
+	std::string lastBuffer;
 	std::vector<XmlAttribute> attrs;
-	struct {
-		std::string attribKey;
-	} bc;
 	
-	ParserInterface *cb = nullptr;
+	XmlParserInterface * const cb = nullptr;
 	const char *errMsg = nullptr;
 	
-	void malformedXml (const char *err) {
+	bool malformedXml (const char *err) {
 		this->errMsg = err;
+		return false;
 	}
+	
+	bool handleTag (const char *openTagStart, const char *end);
+	bool handleXmlHeader (const char *headStart, const char *end);
 };
 
-void XmlStreamParser::feedInput (const char *data, int nBytes)
+bool XmlStreamParser::feedInput (const char *data, int nBytes)
 {
 	const char *c = data, *ce = data + nBytes;
-NextIter:
-	for(; c < ce; ++c) {
-		switch (s) {
-		case XmlHeader:
-			// TODO
-			break;
-		case InOpenTag_Name: { // Can only happen at start of function.
-			const char *tagStart = c;
-			for(; c < ce; ++c) {
-				if (*c == ' ') {
-					curTagName.append(tagStart, c);
-					s = InOpenTag_Attribute_Key_Begin;
-					++c;
-					goto NextIter;
-				}
-				else if  (*c == '>') {
-					curTagName.append(tagStart, c);
-					cb->openTag(curTagName, {});
-					curTagName.clear();
-					s = InText;
-					++c;
-					goto NextIter;
-				}
-				// else: tag-character
-			}
-			// reached end of buffer.
-			curTagName.append(tagStart, c);
-			s = InOpenTag_Name;
-			return;
-		}
-		case InText: {
-			if (*c == '<') {
-				++c;
-				s = InOpenTag_Name;
-			}
-			break;
-		}
-		case InOpenTag_Attribute_Key_Begin: {
-			const char *start = c;
-			for(;; ++c) {
-				if (c == ce) {
-					bc.attribKey.append(start, c);
-					return;
-				} else if (*c == ' ') { continue;
-				} else if (*c == '=') {
-					
-					s = InOpenTag_Attribute_Value;
-					break;
-				} else if (*c == '>') {
-					return malformedXml("Expected '=' for attribute assignment");
-				}
-			}
-		}
-		case InOpenTag_Attribute_Value: {
-			cb->openTag(curTagName, attrs);
-			curTagName.clear();
-			attrs.clear();
-		}
-			//attrs
-		//case InCloseTag:
-		}
+	
+	if (s == InText) {}
+	else if (s == InOpenTag) {
+		goto _SearchOpeningTag_Close;
 	}
+	else if (s == XmlHeader) {
+		if (!handleXmlHeader(c, ce))
+			return false;
+	}
+	
+	_Parse_Text:
+	{
+		auto *endText = (const char *)memchr(c, '<', ce - c);
+		if (endText == nullptr) { // InText crosses buffer boundary
+			lastBuffer.append(c, ce);
+			return true;
+		}
+		if (!lastBuffer.empty()) { // Text crossed buffer boundary.
+			lastBuffer.append(c, endText);
+			cb->textData(lastBuffer);
+			lastBuffer.clear();
+		} else {
+			cb->textData(std::string_view(c, endText));
+		}
+		// Have opening tag.
+		c = endText;
+	}
+	_SearchOpeningTag_Close:
+	{
+		auto *endTag = (const char *)memchr(c+1, '>', ce - (c+1));
+		if (endTag == nullptr) { // Opening tag across buffer boundary.
+			lastBuffer.append(c, ce);
+			s = InOpenTag;
+			return true;
+		}
+		if (!handleTag(c, endTag))
+			return false;
+		c = endTag;
+		goto _Parse_Text; // Parsed OpeningTag; we're back to another Text.
+	}
+	return true;
 }
+
+bool XmlStreamParser::handleXmlHeader (const char *headStart, const char *end)
+{
+	// TODO
+	return false;
+}
+
+bool XmlStreamParser::handleTag (const char *openTagStart, const char *end)
+{
+	assert(*openTagStart == '<');
+	assert(*end == '>');
+	if (openTagStart[1] == '/') { // Closing tag
+		cb->closeTag(std::string_view(&openTagStart[2], end));
+		return true;
+	}
+	const bool isShortTag = (end[-1] == '/');
+	if(isShortTag)
+		--end;
+	auto *tagNameE = (const char *)memchr(openTagStart, ' ', end - openTagStart);
+	if (tagNameE) { // Parse attributes
+		const char *c = tagNameE;
+		XmlAttribute at;
+		while(true) {
+			for(;; ++c) { // Skip spaces.
+				if (c  == end) { goto endOfAttribList; }
+				if (*c == ' ') { continue; }
+				break;
+			}
+			if (*c == '=' || *c == '&' || *c == '<')
+				return malformedXml("Bad opening tag: Unexpected character in attribute list");
+			
+			const char *partStart = c;
+			const char *atKeyEnd = (const char *)memchr(partStart, '=', end - partStart);
+			
+			if (!atKeyEnd) { return malformedXml("Bad attribute key: Expected Equal sign"); }
+			c = atKeyEnd+1;
+			
+			for(--atKeyEnd; *atKeyEnd == ' '; --atKeyEnd) {} // Skip spaces after Attr key
+			at.key = std::string_view(partStart, atKeyEnd+1);
+			
+			for(;; ++c) { // Skip spaces until attribute value
+				if (c  == end) { return malformedXml("Bad opening tag attribute value start"); }
+				if (*c == ' ') { continue; }
+				break;
+			}
+			if (*c != '"') { return malformedXml("Bad attribute value: Expected quotation mark"); }
+			partStart = ++c;
+			
+			c = (const char *)memchr(partStart, '"', end - partStart);
+			if (!c) { return malformedXml("Bad attribute value: Expected quotation mark at end"); }
+			
+			at.value = std::string_view(partStart, c);
+			attrs.emplace_back(at);
+			++c;
+		}
+		endOfAttribList: ;
+	} else
+		tagNameE = end;
+	//
+	const std::string_view tagName(openTagStart+1, tagNameE);
+	cb->openTag(tagName, attrs);
+	attrs.clear();
+	if (isShortTag)
+		cb->closeTag(tagName);
+	return true;
+}
+
+class MyCallbacks : public XmlParserInterface {
+public:
+	void openTag (std::string_view tagName, std::span<const XmlAttribute> attribs) override {
+		std::cout << "Open " << tagName << "; " << attribs.size() << " attribs\n";
+	}
+	void closeTag (std::string_view tagName) override {
+		std::cout << "Close " << tagName << "\n";
+	}
+	void textData (std::string_view data) override {}
+};
 
 int main (int argc, const char **argv)
 {
@@ -119,11 +181,15 @@ int main (int argc, const char **argv)
 		return 1;
 	}
 	
-	XmlStreamParser p;
+	MyCallbacks cb;
+	XmlStreamParser p (&cb);
 	for(; !feof(f) ;) {
-		char buf[4096];
+		char buf[4 * 4096];
 		int r = fread(buf, 1, sizeof(buf), f);
-		p.feedInput(buf, r);
+		if (!p.feedInput(buf, r)) {
+			std::cerr << "Failed to parse; Err=" << p.getError() << "; pos=" << p.getParseBytePos() << "\n";
+			break;
+		}
 	}
 	
 	fclose(f);
