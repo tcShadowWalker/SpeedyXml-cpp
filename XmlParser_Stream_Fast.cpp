@@ -19,7 +19,9 @@ public:
 
 class XmlStreamParser {
 public:
-	XmlStreamParser(XmlParserInterface *p) :cb(p) {}
+	XmlStreamParser(XmlParserInterface *p) :cb(p) {
+		attrs.resize(50);
+	}
 	
 	/**
 	 * @brief Feed input bytes to parser. Must be called repeatedly.
@@ -55,7 +57,7 @@ private:
 	}
 	
 	bool handleTag (const char *openTagStart, const char *end);
-	bool parseAttributes(const char *c, const char *end);
+	bool parseAttributes(const char *c, const char *end, int *nAttrs);
 	const char *handleXmlHeader (const char *headStart, const char *end);
 };
 
@@ -181,7 +183,7 @@ const char *XmlStreamParser::handleXmlHeader (const char *headStart, const char 
 	return headStart;
 }
 
-bool XmlStreamParser::parseAttributes(const char *c, const char *end) {
+bool XmlStreamParser::parseAttributes(const char *c, const char *end, int *nAttrs) {
 	XmlAttribute at;
 	while(true) {
 		for(;; ++c) { // Skip spaces.
@@ -213,7 +215,8 @@ bool XmlStreamParser::parseAttributes(const char *c, const char *end) {
 		if (!c) { return malformedXml("Bad attribute value: Expected quotation mark at end"); }
 		
 		at.value = std::string_view(partStart, c);
-		attrs.emplace_back(at);
+		if (*nAttrs >= attrs.size()) { attrs.resize(attrs.size() * 2); }
+		attrs[ (*nAttrs)++ ] = at;
 		++c;
 	}
 }
@@ -236,15 +239,16 @@ bool XmlStreamParser::handleTag (const char *openTagStart, const char *end)
 	if(isShortTag)
 		--end;
 	auto *tagNameE = (const char *)memchr(openTagStart, ' ', end - openTagStart);
+	int numAttrs = 0;
 	if (tagNameE) { // Parse attributes
-		if (!parseAttributes(tagNameE, end))
+		if (!parseAttributes(tagNameE, end, &numAttrs))
 			return false;
 	} else
 		tagNameE = end;
 	//
 	const std::string_view tagName(openTagStart+1, tagNameE);
-	cb->openTag(tagName, attrs);
-	attrs.clear();
+	cb->openTag(tagName, std::span(&attrs[0], numAttrs));
+	
 	if (isShortTag)
 		cb->closeTag(tagName);
 	return true;
@@ -261,6 +265,8 @@ public:
 	void textData (std::string_view data) override {}
 };
 
+class DummyCb : public XmlParserInterface {};
+
 int main (int argc, const char **argv)
 {
 	const char *fn = argv[1];
@@ -270,7 +276,8 @@ int main (int argc, const char **argv)
 		return 1;
 	}
 	
-	MyCallbacks cb;
+	//MyCallbacks cb;
+	DummyCb cb;
 	XmlStreamParser p (&cb);
 	int exit_code = 0;
 	for(;;) {
