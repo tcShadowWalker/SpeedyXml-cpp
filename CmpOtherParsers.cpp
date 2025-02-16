@@ -5,6 +5,7 @@
 
 #include "SpeedyXml.h"
 #include "expat.h"
+#include "rapidxml/rapidxml.hpp"
 #include "pugixml.hpp"
 
 // clang++ -O3 -o cmp CmpOtherParsers.cpp -lexpat
@@ -90,6 +91,32 @@ bool useSpeedyXml (const char *filename)
 	return true;
 }
 
+bool useRapidXml (const char *filename)
+{
+	FILE *f = fopen(filename, "rb");
+	if (!f)
+		throw std::runtime_error("Failed to open file: " + std::string(filename));
+	if (fseek(f, 0, SEEK_END) != 0)
+		throw std::runtime_error("Failed to determine file size");
+	const std::size_t fs = ftell(f);
+	if (fseek(f, 0, SEEK_SET) != 0)
+		throw std::runtime_error("Failed to reset file-ptr");
+	char *memory = (char*)malloc(fs + 1);
+	if (!memory)
+		throw std::runtime_error("Failed to allocate memory for RapidXml");
+	if (fread(memory, 1, fs, f) != fs)
+		throw std::runtime_error("Failed to read data into memory for RapidXml");
+	memory[fs] = '\0';
+	
+	rapidxml::xml_document<> doc;
+	try {
+		doc.parse<0>( memory );    // 0 means default parse flags
+	} catch (const std::exception &e) {
+		return false;
+	}
+	return true;
+}
+
 int main (int argc, const char **argv)
 {
 	const char *filename = argv[1];
@@ -101,6 +128,7 @@ int main (int argc, const char **argv)
 	const ParserImpl parsers[] = {
 		ParserImpl{"Expat", &useRawExpat},
 		ParserImpl{"PugiXml", &usePugiXml},
+		ParserImpl{"RapidXml", &useRapidXml},
 		ParserImpl{"SpeedyXml", &useSpeedyXml},
 	};
 	
@@ -128,7 +156,8 @@ int main (int argc, const char **argv)
 		
 		double tt = endtime.tv_sec-starttime.tv_sec + 
                                 ((double)(endtime.tv_usec-starttime.tv_usec) / 1000000);
-		std::cerr << "Time for " << p.name << ": " << tt << " sec; file-size: " << fileSize << " MiB\n";
+		std::cout << p.name << " " << tt << " sec; file-size: " << fileSize << " MiB\n";
 	}
+	
 	return exit_code;
 }
