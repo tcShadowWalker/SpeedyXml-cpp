@@ -120,7 +120,7 @@ bool XmlStreamParser::feedInput (const char *data, int nBytes)
 		}
 		if (!lastBuffer.empty()) { // Text crossed buffer boundary.
 			lastBuffer.append(c, endText);
-			if (lastBuffer.empty()) {
+			if (!lastBuffer.empty()) {
 				cb->textData(lastBuffer);
 				lastBuffer.clear();
 			}
@@ -151,6 +151,7 @@ bool XmlStreamParser::feedInput (const char *data, int nBytes)
 			return true;
 		}
 		if (!lastBuffer.empty()) { // Had tag across buffer boundary. Need to copy current remainder.
+			
 			lastBuffer.append(c, endTag+1);
 			if (!handleTag(lastBuffer.data(), lastBuffer.data() + lastBuffer.size() - 1))
 				return false;
@@ -161,6 +162,7 @@ bool XmlStreamParser::feedInput (const char *data, int nBytes)
 				return false;
 		}
 		c = endTag + 1;
+		s = InText;
 		goto _Parse_Text; // Parsed OpeningTag; we're back to another Text.
 	}
 	return true;
