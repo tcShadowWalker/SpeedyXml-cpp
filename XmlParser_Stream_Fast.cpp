@@ -21,7 +21,14 @@ class XmlStreamParser {
 public:
 	XmlStreamParser(XmlParserInterface *p) :cb(p) {}
 	
+	/**
+	 * @brief Feed input bytes to parser. Must be called repeatedly.
+	 * @param nBytes must be >= 1
+	 * @pre all calls except the last to feedInput must have nBytes >= 64
+	 * @return false if the document is not valid xml.
+	 */
 	bool feedInput (const char *data, int nBytes);
+	
 	bool isValidEndOfDocument() const;
 	
 	const char *getError() const { return errMsg; }
@@ -64,6 +71,7 @@ bool XmlStreamParser::isValidEndOfDocument() const {
 
 bool XmlStreamParser::feedInput (const char *data, int nBytes)
 {
+	assert (nBytes >= 1);
 	const char *c = data, *ce = data + nBytes;
 	
 	if (s == InText) {}
@@ -71,7 +79,30 @@ bool XmlStreamParser::feedInput (const char *data, int nBytes)
 		goto _SearchOpeningTag_Close;
 	}
 	else if (s == InComment) {
-		auto *x = (const char *)memchr(c, '>', ce - c);
+		for(;;) {
+			auto *x = (const char *)memchr(c, '>', ce - c);
+			if (!x) {
+				lastBuffer.clear(); // Might already have '--' in buffer. But it's not end of comment.
+				if (ce[-1] == '-') // Append last 2 bytes. Might be '--', just before the final '>'
+					lastBuffer.append(std::max(ce - 2, c), ce);
+				return true;
+			}
+			// Have closing '>' in x.
+			if (x - c >= 3 && strncmp(&x[-2], "-->", 3) == 0) { // End of comment; In new buffer slice
+				s = InText;
+				break;
+			}
+			else if (x - c < 3) {
+				lastBuffer.append(c, x+1);
+				if (lastBuffer.compare("-->") == 0) { // End of comment; Crossed buffer boundary
+					lastBuffer.clear();
+					s = InText;
+					break;
+				}
+			}
+			// Still in comment. Search for next '>'.
+			c = x+1;
+		}
 	}
 	else if (s == XmlHeader) {
 		c = handleXmlHeader(c, ce);
@@ -89,18 +120,31 @@ bool XmlStreamParser::feedInput (const char *data, int nBytes)
 		}
 		if (!lastBuffer.empty()) { // Text crossed buffer boundary.
 			lastBuffer.append(c, endText);
-			cb->textData(lastBuffer);
-			lastBuffer.clear();
+			if (lastBuffer.empty()) {
+				cb->textData(lastBuffer);
+				lastBuffer.clear();
+			}
 		} else {
-			cb->textData(std::string_view(c, endText));
+			if (endText > c)
+				cb->textData(std::string_view(c, endText));
 		}
 		// Have opening tag.
 		c = endText;
+		// goes next to _SearchOpeningTag_Close
 	}
 	_SearchOpeningTag_Close:
 	{
 		auto *endTag = (const char *)memchr(c+1, '>', ce - (c+1));
 		if (endTag == nullptr) { // Opening tag across buffer boundary.
+			if (lastBuffer.empty()) { // First buffered slice.
+				if ( (ce - c) >= 3 && strncmp(c, "<--", 3) == 0 ) {
+					s = InComment;
+					curPos += nBytes;
+					if (ce[-1] == '-' && ce - c >= 5) // Append last 2 bytes. Might be '--', just before the final '>'
+						lastBuffer.append(ce - 2, ce);
+					return true;
+				}
+			}
 			lastBuffer.append(c, ce);
 			s = InOpenTag;
 			curPos += nBytes;
@@ -226,9 +270,17 @@ int main (int argc, const char **argv)
 	
 	MyCallbacks cb;
 	XmlStreamParser p (&cb);
-	for(; !feof(f) ;) {
+	int exit_code = 0;
+	for(;;) {
 		char buf[4 * 4096];
 		int r = fread(buf, 1, sizeof(buf), f);
+		if (r == 0) {
+			if (!feof(f)) {
+				std::cerr << "Failed to read from file.\n";
+				exit_code = 2;
+			}
+			break;
+		}
 		if (!p.feedInput(buf, r)) {
 			std::cerr << "Failed to parse; Err=" << p.getError() << "; pos=" << p.getParseBytePos() << "\n";
 			return 2;
@@ -240,5 +292,5 @@ int main (int argc, const char **argv)
 	}
 	
 	fclose(f);
-	return 0;
+	return exit_code;
 }
