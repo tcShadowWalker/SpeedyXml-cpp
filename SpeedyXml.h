@@ -1,0 +1,76 @@
+#pragma once
+#include <string>
+#include <vector>
+#include <span>
+
+namespace SpeedyXml {
+
+struct XmlAttribute {
+	std::string_view key, value;
+};
+
+class XmlParserInterface {
+public:
+	using XmlAttribute = ::SpeedyXml::XmlAttribute;
+	
+	virtual void openTag (std::string_view tagName, std::span<const XmlAttribute> attribs) {}
+	virtual void closeTag (std::string_view tagName) {}
+	virtual void textData (std::string_view data) {}
+};
+
+class XmlStreamParser {
+public:
+	XmlStreamParser(XmlParserInterface *p);
+	
+	/**
+	 * @brief Feed input bytes to parser. Must be called repeatedly.
+	 * @param nBytes must be >= 1
+	 * @pre all calls except the last to feedInput must have nBytes >= 64
+	 * @return false if the document is not valid xml.
+	 */
+	bool feedInput (const char *data, int nBytes);
+	
+	bool isValidEndOfDocument() const;
+	
+	const char *getError() const { return errMsg; }
+	std::size_t getParseBytePos() const { return curPos; }
+	
+	/**
+	 * @brief Decode special xml chars like &amp; or &x1234;
+	 * @param rawIn xml-string containing potentially encoded attributes
+	 * @param buffer temporary storage. NOTE: Will be appended to. Caller must clear.
+	 * If null, an internal buffer is used.
+	 * @return decoded string. If rawIn does not contain any special entities, returns rawIn.
+	 */
+	std::string_view decodeXmlChars (std::string_view rawIn, std::string *buffer);
+	
+	void reset();
+private:
+	enum S {
+		XmlHeader,
+		InText,
+		InOpenTag,
+		InComment,
+	};
+	S s;
+	std::size_t curPos;
+	std::string lastBuffer;
+	std::string tmpBuf;
+	std::vector<XmlAttribute> attrs;
+	
+	XmlParserInterface * const cb = nullptr;
+	const char *errMsg = nullptr;
+	
+	bool malformedXml (const char *err) {
+		this->errMsg = err;
+		return false;
+	}
+	
+	bool handleTag (const char *openTagStart, const char *end);
+	bool parseAttributes(const char *c, const char *end, int *nAttrs);
+	const char *handleXmlHeader (const char *headStart, const char *end);
+	std::string_view handleXmlSpecialChars(std::string_view in);
+};
+
+
+}
