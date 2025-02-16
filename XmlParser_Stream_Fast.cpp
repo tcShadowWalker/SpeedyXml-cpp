@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <assert.h>
+#include <stdint.h>
 #include <string>
 #include <vector>
 #include <span>
@@ -23,6 +24,7 @@ class XmlStreamParser {
 public:
 	XmlStreamParser(XmlParserInterface *p) :cb(p) {
 		attrs.resize(50);
+		lastBuffer.reserve(1024);
 	}
 	
 	/**
@@ -48,6 +50,7 @@ private:
 	S s = XmlHeader;
 	std::size_t curPos = 0;
 	std::string lastBuffer;
+	std::string tmpBuf;
 	std::vector<XmlAttribute> attrs;
 	
 	XmlParserInterface * const cb = nullptr;
@@ -61,6 +64,7 @@ private:
 	bool handleTag (const char *openTagStart, const char *end);
 	bool parseAttributes(const char *c, const char *end, int *nAttrs);
 	const char *handleXmlHeader (const char *headStart, const char *end);
+	std::string_view handleXmlSpecialChars(std::string_view in);
 };
 
 bool XmlStreamParser::isValidEndOfDocument() const {
@@ -185,6 +189,44 @@ const char *XmlStreamParser::handleXmlHeader (const char *headStart, const char 
 	return headStart;
 }
 
+std::string_view XmlStreamParser::handleXmlSpecialChars(std::string_view in)
+{
+	std::string &o = tmpBuf;
+	std::size_t startCopyPos = o.size();
+	const char *sc = in.data(), *end = in.end();
+	
+	static const uint32_t
+		S_lt = ((';' << 16) + ('t' << 8) + ('l' << 0) /* +1byte */), // &lt;
+		S_gt = ((';' << 16) + ('t' << 8) + ('g' << 0) /* +1byte */), // &gt;
+		S_amp = ((';' << 24) + ('p' << 16) + ('m' << 8) + ('a' << 0)), // &amp;
+		S_apos = (('s' << 24) + ('o' << 16) + ('p' << 8) + ('a' << 0)), // &apos;
+		S_quot = (('t' << 24) + ('o' << 16) + ('u' << 8) + ('q' << 0)) // &quot;
+	;
+	
+	for(;;) {
+		const char *n = (const char *)memchr(sc, '&', end - sc);
+		if (!n) {
+			o.append(sc, end);
+			break;
+		}
+		o.append(sc, n);
+		uint32_t v;
+		memcpy(&v, n+1, 4);
+		if ((v & 0x00FFFFFF) == S_lt) { o.push_back('<'); sc = n+4; }
+		else if ((v & 0x00FFFFFF) == S_gt) { o.push_back('>'); sc = n+4; }
+		else if (v == S_amp) { o.push_back('&'); sc = n+5; }
+		else if (v == S_apos && n[5] == ';') { o.push_back('\''); sc = n+6; }
+		else if (v == S_quot && n[5] == ';') { o.push_back('"'); sc = n+6; }
+		else {
+			// TODO: &#xhhhh;
+			// TODO: &#nnnn;
+			// TODO: Invalid.
+			sc = n+1; // FIXME
+		}
+	}
+	return std::string_view(&o[startCopyPos], o.size() - startCopyPos);
+}
+
 bool XmlStreamParser::parseAttributes(const char *c, const char *end, int *nAttrs) {
 	XmlAttribute at;
 	while(true) {
@@ -217,6 +259,12 @@ bool XmlStreamParser::parseAttributes(const char *c, const char *end, int *nAttr
 		if (!c) { return malformedXml("Bad attribute value: Expected quotation mark at end"); }
 		
 		at.value = std::string_view(partStart, c);
+		
+		const char *haveSpecialChar = (const char *)memchr(at.value.data(), '&', at.value.size());
+		if (haveSpecialChar) {
+			at.value = handleXmlSpecialChars(at.value);
+		}
+		
 		if (*nAttrs >= attrs.size()) { attrs.resize(attrs.size() * 2); }
 		attrs[ (*nAttrs)++ ] = at;
 		++c;
@@ -250,6 +298,7 @@ bool XmlStreamParser::handleTag (const char *openTagStart, const char *end)
 	//
 	const std::string_view tagName(openTagStart+1, tagNameE);
 	cb->openTag(tagName, std::span(&attrs[0], numAttrs));
+	tmpBuf.clear();
 	
 	if (isShortTag)
 		cb->closeTag(tagName);
