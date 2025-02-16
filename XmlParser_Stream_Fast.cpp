@@ -134,7 +134,7 @@ bool XmlStreamParser::feedInput (const char *data, int nBytes)
 	}
 	_SearchOpeningTag_Close:
 	{
-		auto *endTag = (const char *)memchr(c+1, '>', ce - (c+1));
+		auto *endTag = (const char *)memchr(c, '>', ce - c);
 		if (endTag == nullptr) { // Opening tag across buffer boundary.
 			if (lastBuffer.empty()) { // First buffered slice.
 				if ( (ce - c) >= 3 && strncmp(c, "<--", 3) == 0 ) {
