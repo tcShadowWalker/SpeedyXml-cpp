@@ -6,6 +6,8 @@
 #include <vector>
 #include <span>
 
+// Measured: 0.3 seconds for 235 MB Xml.
+
 struct XmlAttribute {
 	std::string_view key, value;
 };
@@ -254,31 +256,62 @@ bool XmlStreamParser::handleTag (const char *openTagStart, const char *end)
 	return true;
 }
 
-class MyCallbacks : public XmlParserInterface {
+class PrintCallbacks : public XmlParserInterface {
 public:
 	void openTag (std::string_view tagName, std::span<const XmlAttribute> attribs) override {
-		std::cout << "Open " << tagName << "; " << attribs.size() << " attribs\n";
+		++nDepth;
+		std::cout << "Open " << tagName << "; " << attribs.size() << " attribs: ";
+		for(const auto &a : attribs) {
+			std::cout << a.key << "=" << a.value << ", ";
+		}
+		std::cout << "\n";
 	}
 	void closeTag (std::string_view tagName) override {
+		--nDepth;
 		std::cout << "Close " << tagName << "\n";
 	}
 	void textData (std::string_view data) override {}
+	
+	bool isValidDocument() const { return nDepth == 0; }
+private:
+	int nDepth = 0;
 };
 
 class DummyCb : public XmlParserInterface {};
 
 int main (int argc, const char **argv)
 {
-	const char *fn = argv[1];
+	const char *fn = nullptr;
+	bool haveOut = true;
+	
+	for(int i = 1; i < argc; ++i) {
+		const char *a = argv[i];
+		if (strcmp(a, "--no-out") == 0) {
+			haveOut = false;
+		}
+		else if (a[0] != '-')
+			fn = a;
+		else {
+			fprintf(stderr, "Bad cmdline param: %s\n", a);
+			return 1;
+		}
+	}
+	if (!fn) {
+		fprintf(stderr, "Missing filename\n");
+		return 1;
+	}
+	
 	FILE *f = fopen(fn, "r");
 	if (!f) {
 		fprintf(stderr, "Failed to open file: %s\n", fn);
 		return 1;
 	}
 	
-	//MyCallbacks cb;
-	DummyCb cb;
-	XmlStreamParser p (&cb);
+	PrintCallbacks printCb;
+	DummyCb dummyCb;
+	XmlParserInterface *cb = haveOut ? (XmlParserInterface*)&printCb : (XmlParserInterface*)&dummyCb;
+	
+	XmlStreamParser p (cb);
 	int exit_code = 0;
 	for(;;) {
 		char buf[4 * 4096];
@@ -298,6 +331,10 @@ int main (int argc, const char **argv)
 	if (!p.isValidEndOfDocument()) {
 		std::cerr << "Bad document end\n";
 		return 2;
+	}
+	if (!printCb.isValidDocument()) {
+		std::cerr << "Bad nesting in document xml\n";
+		return 3;
 	}
 	
 	fclose(f);
