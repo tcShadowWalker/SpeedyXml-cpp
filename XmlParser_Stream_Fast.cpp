@@ -22,6 +22,7 @@ public:
 	XmlStreamParser(XmlParserInterface *p) :cb(p) {}
 	
 	bool feedInput (const char *data, int nBytes);
+	bool isValidEndOfDocument() const;
 	
 	const char *getError() const { return errMsg; }
 	std::size_t getParseBytePos() const { return curPos; }
@@ -31,6 +32,7 @@ private:
 		XmlHeader,
 		InText,
 		InOpenTag,
+		InComment,
 	};
 	S s = XmlHeader;
 	std::size_t curPos = 0;
@@ -50,6 +52,16 @@ private:
 	const char *handleXmlHeader (const char *headStart, const char *end);
 };
 
+bool XmlStreamParser::isValidEndOfDocument() const {
+	if (s != InText)
+		return false;
+	for(const char *c = lastBuffer.data(), *ce = c + lastBuffer.size(); c < ce; ++c) {
+		if (*c != ' ' && *c != '\n')
+			return false; // Trailing data
+	}
+	return true;
+}
+
 bool XmlStreamParser::feedInput (const char *data, int nBytes)
 {
 	const char *c = data, *ce = data + nBytes;
@@ -57,6 +69,9 @@ bool XmlStreamParser::feedInput (const char *data, int nBytes)
 	if (s == InText) {}
 	else if (s == InOpenTag) {
 		goto _SearchOpeningTag_Close;
+	}
+	else if (s == InComment) {
+		auto *x = (const char *)memchr(c, '>', ce - c);
 	}
 	else if (s == XmlHeader) {
 		c = handleXmlHeader(c, ce);
@@ -101,7 +116,7 @@ bool XmlStreamParser::feedInput (const char *data, int nBytes)
 			if (!handleTag(c, endTag))
 				return false;
 		}
-		c = endTag;
+		c = endTag + 1;
 		goto _Parse_Text; // Parsed OpeningTag; we're back to another Text.
 	}
 	return true;
@@ -210,9 +225,14 @@ int main (int argc, const char **argv)
 		int r = fread(buf, 1, sizeof(buf), f);
 		if (!p.feedInput(buf, r)) {
 			std::cerr << "Failed to parse; Err=" << p.getError() << "; pos=" << p.getParseBytePos() << "\n";
-			break;
+			return 2;
 		}
+	}
+	if (!p.isValidEndOfDocument()) {
+		std::cerr << "Bad document end\n";
+		return 2;
 	}
 	
 	fclose(f);
+	return 0;
 }
