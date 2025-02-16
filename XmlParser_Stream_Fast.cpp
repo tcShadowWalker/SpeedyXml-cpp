@@ -176,9 +176,15 @@ bool XmlStreamParser::handleTag (const char *openTagStart, const char *end)
 {
 	assert(*openTagStart == '<');
 	assert(*end == '>');
+	
 	if (openTagStart[1] == '/') { // Closing tag
 		cb->closeTag(std::string_view(&openTagStart[2], end));
 		return true;
+	} else if (openTagStart[1] == '!') { // Comment.
+		if ((end-openTagStart) >= 6 && memcmp(openTagStart, "<!--", 4) == 0
+			&& memcmp(end - 2, "-->", 3) == 0)
+			return true; // Valid comment tag.
+		return malformedXml("Invalid comment tag");
 	}
 	const bool isShortTag = (end[-1] == '/');
 	if(isShortTag)
