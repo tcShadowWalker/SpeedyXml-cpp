@@ -10,6 +10,7 @@ Features:
 - Mostly zero-copy. Some bytes are copied when xml-tags span across input-buffer boundaries.
 - Very little dynamic memory allocation; memory consumption is constant.
 - Resolves character references (like &#xa9; or &amp;)
+- Support for CDATA sections (<![CDATA[ ... ]]>)
 
 That should be enough to handle the vast majority of xml-files out there.
 However, SpeedyXml does not support some rarely-used features of xml.
@@ -19,5 +20,4 @@ Limitations:
 - No support for documents using multiple xml-namespaces
 - No support for xml entity-references (<!ENTITY )
 - Not a validating parser: It will not detect all invalid xml documents as being invalid.
-- Currently CDATA sections are unsupported (<![CDATA[ ... ]]>)
 - No Xml processing instructions (like XSLT)
