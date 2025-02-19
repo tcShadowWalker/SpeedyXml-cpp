@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<Root
+	xmlns="http://example.org/some-ns"
+	xmlns:n2="http://example.org/some-other-ns"
+>
+	<ShortTag01 />
+	<Tag02>Content</Tag02>
+
+	<n2:ExternTag03>Ext</n2:ExternTag03>
+</Root>
