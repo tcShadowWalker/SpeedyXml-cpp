@@ -4,8 +4,12 @@
 #include <stdio.h>
 #include <string.h>
 #include <charconv>
+#include <algorithm>
 
 namespace SpeedyXml {
+
+static const inline std::string_view wspace = " \t\r\n";
+inline bool _isSpace(int c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
 
 XmlStreamParser::XmlStreamParser(XmlParserInterface *p) : cb(p) {
 	attrs.resize(50);
@@ -25,7 +29,7 @@ bool XmlStreamParser::isValidEndOfDocument() const {
 	if (s != InText)
 		return false;
 	for(const char *c = lastBuffer.data(), *ce = c + lastBuffer.size(); c < ce; ++c) {
-		if (*c != ' ' && *c != '\n')
+		if (!_isSpace(*c))
 			return false; // Trailing data
 	}
 	return true;
@@ -250,7 +254,7 @@ bool XmlStreamParser::parseAttributes(const char *c, const char *end, int *nAttr
 	while(true) {
 		for(;; ++c) { // Skip spaces.
 			if (c  == end) { return true; }
-			if (*c == ' ') { continue; }
+			if (_isSpace(*c)) { continue; }
 			break;
 		}
 		if (*c == '=' || *c == '&' || *c == '<')
@@ -262,12 +266,12 @@ bool XmlStreamParser::parseAttributes(const char *c, const char *end, int *nAttr
 		if (!atKeyEnd) { return malformedXml("Bad attribute key: Expected Equal sign"); }
 		c = atKeyEnd+1;
 		
-		for(--atKeyEnd; *atKeyEnd == ' '; --atKeyEnd) {} // Skip spaces after Attr key
+		for(--atKeyEnd; _isSpace(*atKeyEnd); --atKeyEnd) {} // Skip spaces after Attr key
 		at.key = std::string_view(partStart, atKeyEnd+1);
 		
 		for(;; ++c) { // Skip spaces until attribute value
 			if (c  == end) { return malformedXml("Bad opening tag attribute value start"); }
-			if (*c == ' ') { continue; }
+			if (_isSpace(*c)) { continue; }
 			break;
 		}
 		if (*c != '"') { return malformedXml("Bad attribute value: Expected quotation mark"); }
@@ -320,7 +324,8 @@ XmlStreamParser::S XmlStreamParser::handleTag (const char *openTagStart, const c
 	const bool isShortTag = (end[-1] == '/');
 	if(isShortTag)
 		--end;
-	auto *tagNameE = (const char *)memchr(openTagStart, ' ', end - openTagStart);
+	//auto *tagNameE = (const char *)memchr(openTagStart, ' ', end - openTagStart);
+	auto *tagNameE = std::find_first_of(openTagStart, end, wspace.begin(), wspace.end());
 	int numAttrs = 0;
 	if (tagNameE) { // Parse attributes
 		if (!parseAttributes(tagNameE, end, &numAttrs))
