@@ -144,8 +144,7 @@ const char *XmlStreamParser::handleXmlHeader (const char *headStart, const char 
 }
 
 std::optional<std::string_view> XmlStreamParser::decodeXmlChars (std::string_view in, std::string *buffer) {
-	std::string &o = *buffer;
-	std::size_t startCopyPos = o.size();
+	
 	const char *sc = in.data(), *end = in.end();
 	
 	static const uint32_t
@@ -156,12 +155,21 @@ std::optional<std::string_view> XmlStreamParser::decodeXmlChars (std::string_vie
 		S_quot = (('t' << 24) + ('o' << 16) + ('u' << 8) + ('q' << 0)) // &quot;
 	;
 	
+	const char *n = (const char *)memchr(sc, '&', end - sc);
+	if (!n) { // No escaping necessary
+		return in;
+	}
+	std::string &o = *buffer;
+	std::size_t startCopyPos = o.size();
+	goto have_first;
+	
 	for(;;) {
-		const char *n = (const char *)memchr(sc, '&', end - sc);
+		n = (const char *)memchr(sc, '&', end - sc);
 		if (!n) {
 			o.append(sc, end);
 			break;
 		}
+	have_first:
 		o.append(sc, n);
 		uint32_t v;
 		memcpy(&v, n+1, 4);
@@ -172,27 +180,28 @@ std::optional<std::string_view> XmlStreamParser::decodeXmlChars (std::string_vie
 		else if (v == S_quot && n[5] == ';') { o.push_back('"'); sc = n+6; }
 		else if (n[1] == '#') {
 			std::from_chars_result res;
-			uint32_t val;
+			uint32_t c;
 			if (n[2] == 'x') { // Hex: &#xhhhh;
-				res = std::from_chars(&n[3], end, val);
+				res = std::from_chars(&n[3], end, c, 16);
 			} else { // Decimal: &#nnnn;
-				res = std::from_chars(&n[2], end, val);
+				res = std::from_chars(&n[2], end, c, 10);
 			}
 			if (res.ptr == end || *res.ptr != ';' || res.ec != std::errc()) { return {}; }
-			if (val < 0x0000007F) {
-				o.push_back(val);
-			} else if (val < 0x000007FF) {
-				o.push_back(val);
-				o.push_back(val);
-			} else if (val < 0x0000FFFF) {
-				o.push_back(val);
-				o.push_back(val);
-				o.push_back(val);
-			} else { // val < 0x001FFFFF
-				o.push_back(val);
-				o.push_back(val);
-				o.push_back(val);
-				o.push_back(val);
+			if (c < 0x0000007F) {
+				o.push_back(c);
+			} else if (c < 0x000007FF) {
+				o.push_back( (c >> 6) | 0xc0);
+				o.push_back( (c & 0x3f) | 0x80);
+			} else if (c < 0x0000FFFF) {
+				o.push_back( (c >> 12) | 0xe0);
+				o.push_back( ((c >> 6) & 0x3f) | 0x80);
+				o.push_back( (c & 0x3f) | 0x80);
+
+			} else { // c < 0x001FFFFF
+				o.push_back( (c >> 18) | 0xf0);
+				o.push_back( ((c >> 12) & 0x3f) | 0x80);
+				o.push_back( ((c >> 6) & 0x3f) | 0x80);
+				o.push_back( (c & 0x3f) | 0x80);
 			}
 			
 			sc = res.ptr + 1;
@@ -238,7 +247,7 @@ bool XmlStreamParser::parseAttributes(const char *c, const char *end, int *nAttr
 		
 		const char *haveSpecialChar = (const char *)memchr(at.value.data(), '&', at.value.size());
 		if (haveSpecialChar) {
-			auto res = handleXmlSpecialChars(at.value);
+			auto res = decodeXmlCharsInternalBuffer(at.value);
 			if(!res) return malformedXml("Bad attribute value: Invalid encoded content");
 			at.value = *res;
 		}

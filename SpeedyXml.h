@@ -45,6 +45,10 @@ public:
 	 */
 	static std::optional<std::string_view> decodeXmlChars (std::string_view rawIn, std::string *buffer);
 	
+	std::optional<std::string_view> decodeXmlCharsInternalBuffer (std::string_view in) {
+		return decodeXmlChars(in, &tmpBuf);
+	}
+	
 	void reset();
 private:
 	enum S {
@@ -70,10 +74,6 @@ private:
 	bool handleTag (const char *openTagStart, const char *end);
 	bool parseAttributes(const char *c, const char *end, int *nAttrs);
 	const char *handleXmlHeader (const char *headStart, const char *end);
-	
-	std::optional<std::string_view> handleXmlSpecialChars(std::string_view in) {
-		return decodeXmlChars(in, &tmpBuf);
-	}
 };
 
 
