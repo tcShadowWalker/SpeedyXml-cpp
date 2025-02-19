@@ -19,5 +19,5 @@ Limitations:
 - Only supports UTF-8 encoded files
 - No support for documents using multiple xml-namespaces
 - No support for xml entity-references (<!ENTITY )
-- Not a validating parser: It will not detect all invalid xml documents as being invalid.
+- Not a validating parser: It will not detect all invalid xml documents as being invalid. Some validation can be optionally enabled.
 - No Xml processing instructions (like XSLT)

@@ -5,6 +5,7 @@
 #include <string.h>
 #include <charconv>
 #include <algorithm>
+#include <stdexcept>
 
 namespace SpeedyXml {
 
@@ -19,20 +20,11 @@ XmlStreamParser::XmlStreamParser(XmlParserInterface *p) : cb(p) {
 
 void XmlStreamParser::reset() {
 	s = XmlHeader;
+	flags = 0;
 	curPos = 0;
 	lastBuffer.clear();
 	tmpBuf.clear();
 	errMsg = nullptr;
-}
-
-bool XmlStreamParser::isValidEndOfDocument() const {
-	if (s != InText)
-		return false;
-	for(const char *c = lastBuffer.data(), *ce = c + lastBuffer.size(); c < ce; ++c) {
-		if (!_isSpace(*c))
-			return false; // Trailing data
-	}
-	return true;
 }
 
 bool XmlStreamParser::feedInput (const char *data, int nBytes)
@@ -342,5 +334,72 @@ XmlStreamParser::S XmlStreamParser::handleTag (const char *openTagStart, const c
 	return InText;
 }
 
+// Additional optional layers
+
+class XmlStreamParser::ValidationLayer : public SpeedyXml::XmlParserInterface {
+public:
+	void openTag (std::string_view tagName, std::span<const XmlAttribute> attribs) override {
+		++nDepth;
+		nesting.push_back(tagName.size());
+		nameBuf.append(tagName);
+		
+		next->openTag(tagName, attribs);
+	}
+	void closeTag (std::string_view tagName) override {
+		--nDepth;
+		if (nesting.size() == 0)
+			throw std::runtime_error("Bad Xml Document nesting: More tags closed than open");
+		std::string_view exp {&nameBuf[nameBuf.size() - nesting.back()], nesting.back()};
+		if (exp != tagName)
+			throw std::runtime_error("Bad Xml Document nesting CloseTag: Expected " + std::string(exp) + " was "+ std::string(tagName));
+		nameBuf.resize(nameBuf.size() - nesting.back());
+		nesting.pop_back();
+		
+		next->closeTag(tagName);
+	}
+	void textData (std::string_view data, bool insideCData) override {
+		next->textData(data, insideCData);
+	}
+	
+	bool isValidDocument() const { return nDepth == 0; }
+	
+	ValidationLayer (int maxDepth, XmlParserInterface * n) : next(n) {
+		nameBuf.reserve(maxDepth * 32);
+		nesting.reserve(maxDepth);
+	}
+private:
+	XmlParserInterface *next;
+	int nDepth = 0;
+	std::string nameBuf;
+	std::vector<uint32_t /*tagNameLen*/> nesting;
+};
+
+void XmlStreamParser::enableValidation_TagNesting (int maxDepth) {
+	if (flags & FL_HAS_VALIDATION) return;
+	this->cb = new ValidationLayer{maxDepth, this->cb};
+	flags |= FL_HAS_VALIDATION;
+}
+
+bool XmlStreamParser::isValidEndOfDocument() const {
+	if (s != InText)
+		return false;
+	for(const char *c = lastBuffer.data(), *ce = c + lastBuffer.size(); c < ce; ++c) {
+		if (!_isSpace(*c))
+			return false; // Trailing data
+	}
+	if (flags & FL_HAS_VALIDATION) {
+		if (!((ValidationLayer*)this->cb)->isValidDocument())
+			return false;
+	}
+	return true;
+}
+
+
+
+XmlStreamParser::~XmlStreamParser() {
+	if (flags & FL_HAS_VALIDATION) {
+		delete (ValidationLayer*)this->cb;
+	}
+}
 
 }

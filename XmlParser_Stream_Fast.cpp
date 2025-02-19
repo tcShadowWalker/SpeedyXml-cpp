@@ -66,6 +66,8 @@ int main (int argc, const char **argv)
 	auto *cb = haveOut ? (SpeedyXml::XmlParserInterface*)&printCb : (SpeedyXml::XmlParserInterface*)&dummyCb;
 	
 	SpeedyXml::XmlStreamParser p (cb);
+	p.enableValidation_TagNesting();
+	
 	int exit_code = 0;
 	for(;;) {
 		char buf[4 * 4096];

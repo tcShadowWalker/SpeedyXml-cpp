@@ -22,6 +22,7 @@ public:
 class XmlStreamParser {
 public:
 	XmlStreamParser(XmlParserInterface *p);
+	~XmlStreamParser();
 	
 	/**
 	 * @brief Feed input bytes to parser. Must be called repeatedly.
@@ -55,9 +56,9 @@ public:
 	 * @brief Enable or Disable validation of tag hierarchy.
 	 * @param maxDepth maximum allowed nesting depth
 	 */
-	void enableValidation_TagNesting (bool shallEnable, int maxDepth = 64);
+	void enableValidation_TagNesting (int maxDepth = 64);
 private:
-	enum S {
+	enum S : unsigned char {
 		Invalid,
 		XmlHeader,
 		InText,
@@ -66,13 +67,19 @@ private:
 		InCData,
 	};
 	S s;
+	enum Flags : unsigned char {
+		FL_HAS_VALIDATION = 1U << 0,
+	};
+	unsigned char flags = 0;
 	std::size_t curPos;
 	std::string lastBuffer;
 	std::string tmpBuf;
 	std::vector<XmlAttribute> attrs;
 	
-	XmlParserInterface * const cb = nullptr;
+	XmlParserInterface *cb = nullptr;
 	const char *errMsg = nullptr;
+	
+	struct ValidationLayer;
 	
 	bool malformedXml (const char *err) {
 		this->errMsg = err;
