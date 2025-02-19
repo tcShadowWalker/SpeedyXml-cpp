@@ -36,26 +36,28 @@ bool XmlStreamParser::feedInput (const char *data, int nBytes)
 	assert (nBytes >= 1);
 	const char *c = data, *ce = data + nBytes;
 	
+_start:
 	if (s == InText) {}
 	else if (s == InOpenTag) {
 		goto _SearchOpeningTag_Close;
 	}
 	else if (s == InComment) {
 		for(;;) {
-			auto *x = (const char *)memchr(c, '>', ce - c);
+			auto *start = c, *x = (const char *)memchr(c, '>', ce - c);
 			if (!x) {
 				lastBuffer.clear(); // Might already have '--' in buffer. But it's not end of comment.
 				if (ce[-1] == '-') // Append last 2 bytes. Might be '--', just before the final '>'
 					lastBuffer.append(std::max(ce - 2, c), ce);
 				return true;
 			}
+			c = x+1;
 			// Have closing '>' in x.
-			if (x - c >= 3 && strncmp(&x[-2], "-->", 3) == 0) { // End of comment; In new buffer slice
+			if (x - start >= 3 && strncmp(&x[-2], "-->", 3) == 0) { // End of comment; In new buffer slice
 				s = InText;
 				break;
 			}
-			else if (x - c < 3) {
-				lastBuffer.append(c, x+1);
+			else if (x - start < 3) {
+				lastBuffer.append(start, x+1);
 				if (lastBuffer.compare("-->") == 0) { // End of comment; Crossed buffer boundary
 					lastBuffer.clear();
 					s = InText;
@@ -63,7 +65,34 @@ bool XmlStreamParser::feedInput (const char *data, int nBytes)
 				}
 			}
 			// Still in comment. Search for next '>'.
+		}
+	}
+	else if (s == InCData) {
+		for(;;) {
+			auto *start = c, *x = (const char *)memchr(c, '>', ce - c);
+			if (!x) {
+				cb->textData(std::string_view(c, ce), true);
+				if (ce[-1] == ']') // Append last 2 bytes. Might be ']]', just before the final '>'
+					lastBuffer.append(std::max(ce - 2, c), ce);
+				return true;
+			}
 			c = x+1;
+			// Have closing '>' in x.
+			if (x - start >= 3 && strncmp(&x[-2], "]]>", 3) == 0) { // End of CDATA; In new buffer slice
+				cb->textData(std::string_view(start, &x[-2]), true);
+				s = InText;
+				break;
+			}
+			else if (x - start < 3) {
+				lastBuffer.append(start, x+1);
+				if (lastBuffer.compare("]]>") == 0) { // End of CDATA; Crossed buffer boundary
+					cb->textData(std::string_view(lastBuffer.data(), lastBuffer.size() - 3), true);
+					lastBuffer.clear();
+					s = InText;
+					break;
+				}
+			}
+			// Still in CDATA. Search for next '>'.
 		}
 	}
 	else if (s == XmlHeader) {
@@ -72,7 +101,6 @@ bool XmlStreamParser::feedInput (const char *data, int nBytes)
 		s = InText;
 	}
 	
-	_Parse_Text:
 	{
 		auto *endText = (const char *)memchr(c, '<', ce - c);
 		if (endText == nullptr) { // InText crosses buffer boundary
@@ -83,12 +111,12 @@ bool XmlStreamParser::feedInput (const char *data, int nBytes)
 		if (!lastBuffer.empty()) { // Text crossed buffer boundary.
 			lastBuffer.append(c, endText);
 			if (!lastBuffer.empty()) {
-				cb->textData(lastBuffer);
+				cb->textData(lastBuffer, false);
 				lastBuffer.clear();
 			}
 		} else {
 			if (endText > c)
-				cb->textData(std::string_view(c, endText));
+				cb->textData(std::string_view(c, endText), false);
 		}
 		// Have opening tag.
 		c = endText;
@@ -105,6 +133,12 @@ bool XmlStreamParser::feedInput (const char *data, int nBytes)
 					if (ce[-1] == '-' && ce - c >= 5) // Append last 2 bytes. Might be '--', just before the final '>'
 						lastBuffer.append(ce - 2, ce);
 					return true;
+				} else if ( (ce - c) >= 9 && strncmp(c, "<![CDATA[", 9) == 0 ) {
+					s = InCData;
+					curPos += nBytes;
+					if (ce[-1] == ']' && ce - c >= 11) // Append last 2 bytes. Might be ']]', just before the final '>'
+						lastBuffer.append(ce - 2, ce);
+					return true;
 				}
 			}
 			lastBuffer.append(c, ce);
@@ -115,17 +149,16 @@ bool XmlStreamParser::feedInput (const char *data, int nBytes)
 		if (!lastBuffer.empty()) { // Had tag across buffer boundary. Need to copy current remainder.
 			
 			lastBuffer.append(c, endTag+1);
-			if (!handleTag(lastBuffer.data(), lastBuffer.data() + lastBuffer.size() - 1))
+			if (s = handleTag(lastBuffer.data(), lastBuffer.data() + lastBuffer.size() - 1); s == Invalid)
 				return false;
 			lastBuffer.clear();
 		}
 		else {
-			if (!handleTag(c, endTag))
+			if (s = handleTag(c, endTag); s == Invalid)
 				return false;
 		}
 		c = endTag + 1;
-		s = InText;
-		goto _Parse_Text; // Parsed OpeningTag; we're back to another Text.
+		goto _start; // Parsed OpeningTag; we're back to another Text.
 	}
 	return true;
 }
@@ -258,19 +291,31 @@ bool XmlStreamParser::parseAttributes(const char *c, const char *end, int *nAttr
 	}
 }
 
-bool XmlStreamParser::handleTag (const char *openTagStart, const char *end)
+XmlStreamParser::S XmlStreamParser::handleTag (const char *openTagStart, const char *end)
 {
 	assert(*openTagStart == '<');
 	assert(*end == '>');
 	
 	if (openTagStart[1] == '/') { // Closing tag
 		cb->closeTag(std::string_view(&openTagStart[2], end));
-		return true;
+		return InText;
 	} else if (openTagStart[1] == '!') { // Comment.
 		if ((end-openTagStart) >= 6 && memcmp(openTagStart, "<!--", 4) == 0
-			&& memcmp(end - 2, "-->", 3) == 0)
-			return true; // Valid comment tag.
-		return malformedXml("Invalid comment tag");
+			&& memcmp(end - 2, "-->", 3) == 0) {
+			return InText; // Valid comment tag.
+		}
+		else if ((end-openTagStart) >= 9 && memcmp(openTagStart, "<![CDATA[", 9) == 0) { // New CDATA
+			
+			if (memcmp(end - 2, "]]>", 3) == 0) { // End of CDATA
+				cb->textData(std::string_view(openTagStart+9, end-2), true);
+				return InText;
+			} else { // We have a '>' in a CDATA.
+				cb->textData(std::string_view(openTagStart+9, end+1), true);
+				return InCData;
+			}
+		}
+		malformedXml("Invalid comment tag");
+		return Invalid;
 	}
 	const bool isShortTag = (end[-1] == '/');
 	if(isShortTag)
@@ -279,7 +324,7 @@ bool XmlStreamParser::handleTag (const char *openTagStart, const char *end)
 	int numAttrs = 0;
 	if (tagNameE) { // Parse attributes
 		if (!parseAttributes(tagNameE, end, &numAttrs))
-			return false;
+			return Invalid;
 	} else
 		tagNameE = end;
 	//
@@ -289,7 +334,7 @@ bool XmlStreamParser::handleTag (const char *openTagStart, const char *end)
 	
 	if (isShortTag)
 		cb->closeTag(tagName);
-	return true;
+	return InText;
 }
 
 

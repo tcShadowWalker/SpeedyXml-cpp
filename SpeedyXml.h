@@ -16,7 +16,7 @@ public:
 	
 	virtual void openTag (std::string_view tagName, std::span<const XmlAttribute> attribs) {}
 	virtual void closeTag (std::string_view tagName) {}
-	virtual void textData (std::string_view data) {}
+	virtual void textData (std::string_view data, bool insideCData) {}
 };
 
 class XmlStreamParser {
@@ -50,12 +50,20 @@ public:
 	}
 	
 	void reset();
+	
+	/**
+	 * @brief Enable or Disable validation of tag hierarchy.
+	 * @param maxDepth maximum allowed nesting depth
+	 */
+	void enableValidation_TagNesting (bool shallEnable, int maxDepth = 64);
 private:
 	enum S {
+		Invalid,
 		XmlHeader,
 		InText,
 		InOpenTag,
 		InComment,
+		InCData,
 	};
 	S s;
 	std::size_t curPos;
@@ -71,7 +79,7 @@ private:
 		return false;
 	}
 	
-	bool handleTag (const char *openTagStart, const char *end);
+	S handleTag (const char *openTagStart, const char *end);
 	bool parseAttributes(const char *c, const char *end, int *nAttrs);
 	const char *handleXmlHeader (const char *headStart, const char *end);
 };

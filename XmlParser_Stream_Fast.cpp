@@ -1,5 +1,6 @@
 #include <iostream>
 #include <string.h>
+#include <format>
 #include "SpeedyXml.h"
 
 // Measured: 0.3 seconds for 235 MB Xml.
@@ -18,7 +19,12 @@ public:
 		--nDepth;
 		std::cout << "Close " << tagName << "\n";
 	}
-	void textData (std::string_view data) override {}
+	void textData (std::string_view data, bool insideCData) override {
+		if (data.find_first_not_of(" \t\n") == data.npos)
+			return;
+		char c = insideCData ? 'C' : 'N';
+		std::cout << std::format("Data({}): '{}'\n", c, data);
+	}
 	
 	bool isValidDocument() const { return nDepth == 0; }
 private:
