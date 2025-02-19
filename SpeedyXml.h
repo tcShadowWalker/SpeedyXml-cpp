@@ -35,7 +35,6 @@ public:
 	bool isValidEndOfDocument() const;
 	
 	const char *getError() const { return errMsg; }
-	std::size_t getParseBytePos() const { return curPos; }
 	
 	/**
 	 * @brief Decode special xml chars like &amp; or &x1234;
@@ -57,6 +56,8 @@ public:
 	 * @param maxDepth maximum allowed nesting depth
 	 */
 	void enableValidation_TagNesting (int maxDepth = 64);
+	
+	std::size_t getCurrentBytePosition() const;
 private:
 	enum S : unsigned char {
 		Invalid,
@@ -70,7 +71,8 @@ private:
 	enum Flags : unsigned char {
 		FL_HAS_VALIDATION = 1U << 0,
 	};
-	unsigned char flags = 0;
+	unsigned char flags;
+	unsigned tmpPosOff;
 	std::size_t curPos;
 	std::string lastBuffer;
 	std::string tmpBuf;

@@ -27,10 +27,11 @@ void XmlStreamParser::reset() {
 	errMsg = nullptr;
 }
 
-bool XmlStreamParser::feedInput (const char *data, int nBytes)
+bool XmlStreamParser::feedInput (const char * const data, int nBytes)
 {
 	assert (nBytes >= 1);
 	const char *c = data, *ce = data + nBytes;
+	tmpPosOff = 0;
 	
 _start:
 	if (s == InText) {}
@@ -44,6 +45,7 @@ _start:
 				lastBuffer.clear(); // Might already have '--' in buffer. But it's not end of comment.
 				if (ce[-1] == '-') // Append last 2 bytes. Might be '--', just before the final '>'
 					lastBuffer.append(std::max(ce - 2, c), ce);
+				curPos += nBytes;
 				return true;
 			}
 			c = x+1;
@@ -70,6 +72,7 @@ _start:
 				cb->textData(std::string_view(c, ce), true);
 				if (ce[-1] == ']') // Append last 2 bytes. Might be ']]', just before the final '>'
 					lastBuffer.append(std::max(ce - 2, c), ce);
+				curPos += nBytes;
 				return true;
 			}
 			c = x+1;
@@ -142,6 +145,7 @@ _start:
 			curPos += nBytes;
 			return true;
 		}
+		tmpPosOff = c - data;
 		if (!lastBuffer.empty()) { // Had tag across buffer boundary. Need to copy current remainder.
 			
 			lastBuffer.append(c, endTag+1);
@@ -156,7 +160,7 @@ _start:
 		c = endTag + 1;
 		goto _start; // Parsed OpeningTag; we're back to another Text.
 	}
-	return true;
+	// Unreachable.
 }
 
 const char *XmlStreamParser::handleXmlHeader (const char *headStart, const char *end)
@@ -332,6 +336,12 @@ XmlStreamParser::S XmlStreamParser::handleTag (const char *openTagStart, const c
 	if (isShortTag)
 		cb->closeTag(tagName);
 	return InText;
+}
+
+//
+
+std::size_t XmlStreamParser::getCurrentBytePosition() const {
+	return curPos + tmpPosOff;
 }
 
 // Additional optional layers
