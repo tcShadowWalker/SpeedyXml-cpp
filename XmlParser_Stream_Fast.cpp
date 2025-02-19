@@ -14,10 +14,17 @@ public:
 			std::cout << a.key << "=" << a.value << ", ";
 		}
 		std::cout << "\n";
+		if (!fullDoc.empty()) {
+			std::cout << "| " << std::string_view(&fullDoc[ p->getCurrentBytePosition() ], tagName.size() + 3) << "\n";
+		}
 	}
 	void closeTag (std::string_view tagName) override {
 		--nDepth;
 		std::cout << "Close " << tagName << "\n";
+		
+		if (!fullDoc.empty()) {
+			std::cout << "| " << std::string_view(&fullDoc[ p->getCurrentBytePosition() ], tagName.size() + 2) << "\n";
+		}
 	}
 	void textData (std::string_view data, bool insideCData) override {
 		if (data.find_first_not_of(" \t\n") == data.npos)
@@ -27,6 +34,9 @@ public:
 	}
 	
 	bool isValidDocument() const { return nDepth == 0; }
+	
+	std::string_view fullDoc;
+	const SpeedyXml::XmlStreamParser *p;
 private:
 	int nDepth = 0;
 };
@@ -63,10 +73,35 @@ int main (int argc, const char **argv)
 	
 	PrintCallbacks printCb;
 	DummyCb dummyCb;
+	
+	std::string fullDoc;
+	{
+		if (fseek(f, 0, SEEK_END) != 0) {
+			fprintf(stderr, "Failed to set file offset to end\n");
+			return 1;
+		}
+		fullDoc.resize(ftell(f));
+		if (fseek(f, 0, SEEK_SET) != 0) {
+			fprintf(stderr, "Failed to reset file offset\n");
+			return 1;
+		}
+		if (fread(fullDoc.data(), 1, fullDoc.size(), f) != fullDoc.size()) {
+			fprintf(stderr, "Failed to read entire doc into memory\n");
+			return 1;
+		}
+		if (fseek(f, 0, SEEK_SET) != 0) {
+			fprintf(stderr, "Failed to reset file offset\n");
+			return 1;
+		}
+		printCb.fullDoc = fullDoc;
+	}
+	
 	auto *cb = haveOut ? (SpeedyXml::XmlParserInterface*)&printCb : (SpeedyXml::XmlParserInterface*)&dummyCb;
 	
 	SpeedyXml::XmlStreamParser p (cb);
 	p.enableValidation_TagNesting();
+	
+	printCb.p = &p;
 	
 	int exit_code = 0;
 	for(;;) {
@@ -81,7 +116,7 @@ int main (int argc, const char **argv)
 		}
 		//std::cerr << "Next buf: " << r << ". s: " << p.getState() << ": " << p._getBuf() << "\n";
 		if (!p.feedInput(buf, r)) {
-			std::cerr << "Failed to parse; Err=" << p.getError() << "; pos=" << p.getParseBytePos() << "\n";
+			std::cerr << "Failed to parse; Err=" << p.getError() << "; pos=" << p.getCurrentBytePosition() << "\n";
 			return 2;
 		}
 	}
