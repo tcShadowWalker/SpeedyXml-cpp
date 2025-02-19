@@ -12,7 +12,11 @@ target_link_libraries(XmlParser_Stream_Fast PUBLIC SpeedyXml)
 
 if(BUILD_BENCHMARK)
 	find_package(expat)
+	find_package(pugixml)
 
 	add_executable(bench CmpOtherParsers.cpp )
-	target_link_libraries(bench PUBLIC SpeedyXml ${EXPAT_LIBRARIES})
+	target_link_libraries(bench PUBLIC SpeedyXml
+		expat::expat
+		pugixml::pugixml
+	)
 endif()
