@@ -2,6 +2,7 @@
 #include <string>
 #include <vector>
 #include <span>
+#include <optional>
 
 namespace SpeedyXml {
 
@@ -42,7 +43,7 @@ public:
 	 * If null, an internal buffer is used.
 	 * @return decoded string. If rawIn does not contain any special entities, returns rawIn.
 	 */
-	std::string_view decodeXmlChars (std::string_view rawIn, std::string *buffer);
+	static std::optional<std::string_view> decodeXmlChars (std::string_view rawIn, std::string *buffer);
 	
 	void reset();
 private:
@@ -69,7 +70,10 @@ private:
 	bool handleTag (const char *openTagStart, const char *end);
 	bool parseAttributes(const char *c, const char *end, int *nAttrs);
 	const char *handleXmlHeader (const char *headStart, const char *end);
-	std::string_view handleXmlSpecialChars(std::string_view in);
+	
+	std::optional<std::string_view> handleXmlSpecialChars(std::string_view in) {
+		return decodeXmlChars(in, &tmpBuf);
+	}
 };
 
 

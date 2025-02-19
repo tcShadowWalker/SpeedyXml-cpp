@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <charconv>
 
 namespace SpeedyXml {
 
@@ -142,9 +143,8 @@ const char *XmlStreamParser::handleXmlHeader (const char *headStart, const char 
 	return headStart;
 }
 
-std::string_view XmlStreamParser::handleXmlSpecialChars(std::string_view in)
-{
-	std::string &o = tmpBuf;
+std::optional<std::string_view> XmlStreamParser::decodeXmlChars (std::string_view in, std::string *buffer) {
+	std::string &o = *buffer;
 	std::size_t startCopyPos = o.size();
 	const char *sc = in.data(), *end = in.end();
 	
@@ -170,11 +170,34 @@ std::string_view XmlStreamParser::handleXmlSpecialChars(std::string_view in)
 		else if (v == S_amp) { o.push_back('&'); sc = n+5; }
 		else if (v == S_apos && n[5] == ';') { o.push_back('\''); sc = n+6; }
 		else if (v == S_quot && n[5] == ';') { o.push_back('"'); sc = n+6; }
-		else {
-			// TODO: &#xhhhh;
-			// TODO: &#nnnn;
-			// TODO: Invalid.
-			sc = n+1; // FIXME
+		else if (n[1] == '#') {
+			std::from_chars_result res;
+			uint32_t val;
+			if (n[2] == 'x') { // Hex: &#xhhhh;
+				res = std::from_chars(&n[3], end, val);
+			} else { // Decimal: &#nnnn;
+				res = std::from_chars(&n[2], end, val);
+			}
+			if (res.ptr == end || *res.ptr != ';' || res.ec != std::errc()) { return {}; }
+			if (val < 0x0000007F) {
+				o.push_back(val);
+			} else if (val < 0x000007FF) {
+				o.push_back(val);
+				o.push_back(val);
+			} else if (val < 0x0000FFFF) {
+				o.push_back(val);
+				o.push_back(val);
+				o.push_back(val);
+			} else { // val < 0x001FFFFF
+				o.push_back(val);
+				o.push_back(val);
+				o.push_back(val);
+				o.push_back(val);
+			}
+			
+			sc = res.ptr + 1;
+		} else { // Invalid.
+			return {};
 		}
 	}
 	return std::string_view(&o[startCopyPos], o.size() - startCopyPos);
@@ -215,7 +238,9 @@ bool XmlStreamParser::parseAttributes(const char *c, const char *end, int *nAttr
 		
 		const char *haveSpecialChar = (const char *)memchr(at.value.data(), '&', at.value.size());
 		if (haveSpecialChar) {
-			at.value = handleXmlSpecialChars(at.value);
+			auto res = handleXmlSpecialChars(at.value);
+			if(!res) return malformedXml("Bad attribute value: Invalid encoded content");
+			at.value = *res;
 		}
 		
 		if (*nAttrs >= attrs.size()) { attrs.resize(attrs.size() * 2); }
