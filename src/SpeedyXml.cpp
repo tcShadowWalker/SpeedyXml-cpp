@@ -1,4 +1,4 @@
-#include "SpeedyXml.h"
+#include "SpeedyXml/SpeedyXml.h"
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -6,6 +6,8 @@
 #include <charconv>
 #include <algorithm>
 #include <stdexcept>
+#include <istream>
+#include <iostream>
 
 namespace SpeedyXml {
 
@@ -161,6 +163,25 @@ _start:
 		goto _start; // Parsed OpeningTag; we're back to another Text.
 	}
 	// Unreachable.
+}
+
+bool XmlStreamParser::readStream(std::istream &is)
+{
+	char buf[16 * 4096];
+	for(;;) {
+		is.read(buf, sizeof(buf));
+		
+		const std::streamsize r = is.gcount();
+		
+		if (r == 0) {
+			if (is.bad())
+				return false;
+			break;
+		}
+		if (!feedInput(buf, r))
+			return false;
+	}
+	return isValidEndOfDocument();
 }
 
 const char *XmlStreamParser::handleXmlHeader (const char *headStart, const char *end)

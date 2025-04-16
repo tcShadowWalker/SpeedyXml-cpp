@@ -3,6 +3,7 @@
 #include <vector>
 #include <span>
 #include <optional>
+#include <iosfwd>
 
 namespace SpeedyXml {
 
@@ -31,6 +32,12 @@ public:
 	 * @return false if the document is not valid xml.
 	 */
 	bool feedInput (const char *data, int nBytes);
+	
+	/**
+	 * @brief Standard stream until EOF
+	 * @return false if the document is not valid xml.
+	 */
+	bool readStream(std::istream &is);
 	
 	bool isValidEndOfDocument() const;
 	

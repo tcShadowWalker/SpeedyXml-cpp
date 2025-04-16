@@ -5,7 +5,8 @@ set(CMAKE_CXX_STANDARD 20)
 
 set(BUILD_BENCHMARK OFF CACHE BOOL "" )
 
-add_library(SpeedyXml STATIC SpeedyXml.cpp)
+add_library(SpeedyXml STATIC src/SpeedyXml.cpp)
+target_include_directories(SpeedyXml PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 add_executable(XmlParser_Stream_Fast XmlParser_Stream_Fast.cpp )
 target_link_libraries(XmlParser_Stream_Fast PUBLIC SpeedyXml)
