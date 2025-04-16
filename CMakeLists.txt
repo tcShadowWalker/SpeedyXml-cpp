@@ -11,6 +11,8 @@ target_include_directories(SpeedyXml PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 add_executable(XmlParser_Stream_Fast XmlParser_Stream_Fast.cpp )
 target_link_libraries(XmlParser_Stream_Fast PUBLIC SpeedyXml)
 
+add_subdirectory(tools)
+
 if(BUILD_BENCHMARK)
 	find_package(expat)
 	find_package(pugixml)
