@@ -1,7 +1,7 @@
 #include <iostream>
 #include <string.h>
 #include <format>
-#include "SpeedyXml.h"
+#include "SpeedyXml/SpeedyXml.h"
 
 // Measured: 0.3 seconds for 235 MB Xml.
 

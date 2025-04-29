@@ -3,7 +3,7 @@
 #include <time.h>
 #include <sys/time.h>
 
-#include "SpeedyXml.h"
+#include "SpeedyXml/SpeedyXml.h"
 #include "expat.h"
 #include "rapidxml/rapidxml.hpp"
 #include "pugixml.hpp"

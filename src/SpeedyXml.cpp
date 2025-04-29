@@ -23,6 +23,7 @@ XmlStreamParser::XmlStreamParser(XmlParserInterface *p) : cb(p) {
 void XmlStreamParser::reset() {
 	s = XmlHeader;
 	flags = 0;
+	fireTextEvent = true;
 	curPos = 0;
 	lastBuffer.clear();
 	tmpBuf.clear();
@@ -71,7 +72,7 @@ _start:
 		for(;;) {
 			auto *start = c, *x = (const char *)memchr(c, '>', ce - c);
 			if (!x) {
-				cb->textData(std::string_view(c, ce), true);
+				textEvent(std::string_view(c, ce), true);
 				if (ce[-1] == ']') // Append last 2 bytes. Might be ']]', just before the final '>'
 					lastBuffer.append(std::max(ce - 2, c), ce);
 				curPos += nBytes;
@@ -80,14 +81,14 @@ _start:
 			c = x+1;
 			// Have closing '>' in x.
 			if (x - start >= 3 && strncmp(&x[-2], "]]>", 3) == 0) { // End of CDATA; In new buffer slice
-				cb->textData(std::string_view(start, &x[-2]), true);
+				textEvent(std::string_view(start, &x[-2]), true);
 				s = InText;
 				break;
 			}
 			else if (x - start < 3) {
 				lastBuffer.append(start, x+1);
 				if (lastBuffer.compare("]]>") == 0) { // End of CDATA; Crossed buffer boundary
-					cb->textData(std::string_view(lastBuffer.data(), lastBuffer.size() - 3), true);
+					textEvent(std::string_view(lastBuffer.data(), lastBuffer.size() - 3), true);
 					lastBuffer.clear();
 					s = InText;
 					break;
@@ -112,12 +113,12 @@ _start:
 		if (!lastBuffer.empty()) { // Text crossed buffer boundary.
 			lastBuffer.append(c, endText);
 			if (!lastBuffer.empty()) {
-				cb->textData(lastBuffer, false);
+				textEvent(lastBuffer, false);
 				lastBuffer.clear();
 			}
 		} else {
 			if (endText > c)
-				cb->textData(std::string_view(c, endText), false);
+				textEvent(std::string_view(c, endText), false);
 		}
 		// Have opening tag.
 		c = endText;
@@ -328,10 +329,10 @@ XmlStreamParser::S XmlStreamParser::handleTag (const char *openTagStart, const c
 		else if ((end-openTagStart) >= 9 && memcmp(openTagStart, "<![CDATA[", 9) == 0) { // New CDATA
 			
 			if (memcmp(end - 2, "]]>", 3) == 0) { // End of CDATA
-				cb->textData(std::string_view(openTagStart+9, end-2), true);
+				textEvent(std::string_view(openTagStart+9, end-2), true);
 				return InText;
 			} else { // We have a '>' in a CDATA.
-				cb->textData(std::string_view(openTagStart+9, end+1), true);
+				textEvent(std::string_view(openTagStart+9, end+1), true);
 				return InCData;
 			}
 		}

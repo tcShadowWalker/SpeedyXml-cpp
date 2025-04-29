@@ -44,6 +44,13 @@ public:
 	const char *getError() const { return errMsg; }
 	
 	/**
+	 * @brief Toggle whether to fire @ref XmlParserInterface::textData events
+	 */
+	void setEnableTextEvent(bool enable) {
+		fireTextEvent = enable;
+	}
+	
+	/**
 	 * @brief Decode special xml chars like &amp; or &x1234;
 	 * @param rawIn xml-string containing potentially encoded attributes
 	 * @param buffer temporary storage. NOTE: Will be appended to. Caller must clear.
@@ -79,6 +86,7 @@ private:
 		FL_HAS_VALIDATION = 1U << 0,
 	};
 	unsigned char flags;
+	bool fireTextEvent;
 	unsigned tmpPosOff;
 	std::size_t curPos;
 	std::string lastBuffer;
@@ -98,6 +106,11 @@ private:
 	S handleTag (const char *openTagStart, const char *end);
 	bool parseAttributes(const char *c, const char *end, int *nAttrs);
 	const char *handleXmlHeader (const char *headStart, const char *end);
+	
+	void textEvent (std::string_view data, bool insideCData) {
+		if (fireTextEvent)
+			cb->textData(data, insideCData);
+	}
 };
 
 
