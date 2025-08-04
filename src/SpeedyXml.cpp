@@ -54,12 +54,14 @@ _start:
 			c = x+1;
 			// Have closing '>' in x.
 			if (x - start >= 3 && strncmp(&x[-2], "-->", 3) == 0) { // End of comment; In new buffer slice
+				lastBuffer.clear();
 				s = InText;
 				break;
 			}
 			else if (x - start < 3) {
 				lastBuffer.append(start, x+1);
-				if (lastBuffer.compare("-->") == 0) { // End of comment; Crossed buffer boundary
+				if (lastBuffer.size() >= 3 && lastBuffer.compare(lastBuffer.size()-3, 3, "-->") == 0) {
+					// End of comment; Crossed buffer boundary
 					lastBuffer.clear();
 					s = InText;
 					break;
@@ -97,7 +99,14 @@ _start:
 	}
 	else if (s == XmlHeader) {
 		c = handleXmlHeader(c, ce);
-		if (!c) { return false; }
+		if (!c) {
+			if (errMsg)
+				return false;
+			else // Header incomplete.
+				return true;
+		}
+		lastBuffer.clear();
+		assert(c >= data && c <= ce);
 		s = InText;
 	}
 	
@@ -184,13 +193,26 @@ bool XmlStreamParser::readStream(std::istream &is)
 
 const char *XmlStreamParser::handleXmlHeader (const char *headStart, const char *end)
 {
-	if (strncmp(headStart, "<?xml ", 6) == 0) { // If we have an Xml header, it must be at the first byte.
+	if (lastBuffer.size() > 0) { // Already inside XmlHeader
+		lastBuffer.append(headStart, end);
+		const char *x = (const char*)memmem(lastBuffer.data(), lastBuffer.size(), " ?>", 3);
+		if (x)
+			return end - ((&lastBuffer.back()) - (x + 3)) - 1;
+		if (lastBuffer.size() >= 1024) {
+			malformedXml("Did not find end of XmlHeader");
+		}
+		return nullptr;
+	}
+	else if (strncmp(headStart, "<?xml ", 6) == 0) { // If we have an Xml header, it must be at the first byte.
 		const char *x = (const char*)memmem(headStart, end - headStart, " ?>", 3);
-		if (!x) {
+		if (x) // Had Valid header inside first buffer chunk. (Normal case)
+			return x + 3;
+		if (lastBuffer.size() + (end - headStart) >= 1024) {
 			malformedXml("Did not find end of XmlHeader");
 			return nullptr;
 		}
-		return x + 3;
+		lastBuffer.append(headStart, end);
+		return nullptr;
 	}
 	return headStart;
 }
@@ -289,10 +311,11 @@ bool XmlStreamParser::parseAttributes(const char *c, const char *end, int *nAttr
 			if (_isSpace(*c)) { continue; }
 			break;
 		}
-		if (*c != '"') { return malformedXml("Bad attribute value: Expected quotation mark"); }
+		const char attribOpenQuote = *c;
+		if (attribOpenQuote != '"' && attribOpenQuote != '\'') { return malformedXml("Bad attribute value: Expected quotation mark"); }
 		partStart = ++c;
 		
-		c = (const char *)memchr(partStart, '"', end - partStart);
+		c = (const char *)memchr(partStart, attribOpenQuote, end - partStart);
 		if (!c) { return malformedXml("Bad attribute value: Expected quotation mark at end"); }
 		
 		at.value = std::string_view(partStart, c);
@@ -318,10 +341,10 @@ XmlStreamParser::S XmlStreamParser::handleTag (const char *openTagStart, const c
 	if (openTagStart[1] == '/') { // Closing tag
 		cb->closeTag(std::string_view(&openTagStart[2], end));
 		return InText;
-	} else if (openTagStart[1] == '!') { // Comment.
+	} else if (openTagStart[1] == '!') { // Comment or CDATA
 		if ((end-openTagStart) >= 6 && memcmp(openTagStart, "<!--", 4) == 0
 			&& memcmp(end - 2, "-->", 3) == 0) {
-			return InText; // Valid comment tag.
+			return InText; // Valid comment tag, start from end in one buf chunk. comment end. text starts.
 		}
 		else if ((end-openTagStart) >= 9 && memcmp(openTagStart, "<![CDATA[", 9) == 0) { // New CDATA
 			
@@ -333,8 +356,8 @@ XmlStreamParser::S XmlStreamParser::handleTag (const char *openTagStart, const c
 				return InCData;
 			}
 		}
-		malformedXml("Invalid comment tag");
-		return Invalid;
+		lastBuffer.append(end-2, end); // last 1 or 2 bytes might be '-' or '--'
+		return InComment;
 	}
 	const bool isShortTag = (end[-1] == '/');
 	if(isShortTag)

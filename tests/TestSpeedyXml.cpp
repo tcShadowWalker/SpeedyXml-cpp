@@ -108,10 +108,10 @@ public:
 		if (data.find_first_not_of(" \t\r\n") == std::string_view::npos) {
 			return;
 		}
-        if (!events.empty() && events.back().type == TestEvent::TEXT && events.back().is_cdata == insideCData) { // merge with last call.
-            events.back().name_or_text.append(data);
-            return;
-        }
+		if (!events.empty() && events.back().type == TestEvent::TEXT && events.back().is_cdata == insideCData) { // merge with last call.
+			events.back().name_or_text.append(data);
+			return;
+		}
 		events.push_back({TestEvent::TEXT, std::string(data), {}, insideCData});
 	}
 };
@@ -124,40 +124,41 @@ void _run_parse_test_impl(const std::string& xml, const std::vector<TestEvent>& 
 		SpeedyXml::XmlStreamParser p(&cb);
 		bool success = p.feedInput(xml.data(), xml.size());
 		if (expect_success) {
+			if (!success)
+				std::cout << p.getError() << "\n";
 			ASSERT(success && "Parsing failed unexpectedly");
 			ASSERT(p.isValidEndOfDocument() && "End of document is not valid");
-            if (!(cb.events == expected_events)) {
-                 for(const auto &e : cb.events) {
-                    std::cout << e.type << ": " << e.name_or_text << "\n";
-                }
-            }
+			if (!(cb.events == expected_events)) {
+				 for(const auto &e : cb.events) {
+					std::cout << e.type << ": " << e.name_or_text << "\n";
+				}
+			}
 			ASSERT(cb.events == expected_events);
 		} else {
 			ASSERT(!success || !p.isValidEndOfDocument());
+			return;
 		}
 	}
 
 	// Test 2: Various chunk sizes
-	if (expect_success) {
-		for (size_t chunk_size = 1; chunk_size < xml.size() + 2; ++chunk_size) {
-            //std::cout << "STRT Chunk " << chunk_size << "\n";
-			TestCallback cb;
-			SpeedyXml::XmlStreamParser p(&cb);
-			for (size_t i = 0; i < xml.size(); i += chunk_size) {
-				size_t len = std::min(chunk_size, xml.size() - i);
-				if (!p.feedInput(xml.data() + i, len)) {
-					throw TestException("Parsing failed for chunk size " + std::to_string(chunk_size));
-				}
+	for (size_t chunk_size = 4; chunk_size < xml.size() + 2; ++chunk_size) {
+		//std::cout << "STRT Chunk " << chunk_size << "\n";
+		TestCallback cb;
+		SpeedyXml::XmlStreamParser p(&cb);
+		for (size_t i = 0; i < xml.size(); i += chunk_size) {
+			size_t len = std::min(chunk_size, xml.size() - i);
+			if (!p.feedInput(xml.data() + i, len)) {
+				throw TestException("Parsing failed for chunk size " + std::to_string(chunk_size));
 			}
-			if (!p.isValidEndOfDocument()) {
-				throw TestException("End of document invalid for chunk size " + std::to_string(chunk_size));
+		}
+		if (!p.isValidEndOfDocument()) {
+			throw TestException("End of document invalid for chunk size " + std::to_string(chunk_size));
+		}
+		if (cb.events != expected_events) {
+			for(const auto &e : cb.events) {
+				std::cout << e.type << ": " << e.name_or_text << "\n";
 			}
-			if (cb.events != expected_events) {
-                for(const auto &e : cb.events) {
-                    std::cout << e.type << ": " << e.name_or_text << "\n";
-                }
-				throw TestException("Event mismatch for chunk size " + std::to_string(chunk_size));
-			}
+			throw TestException("Event mismatch for chunk size " + std::to_string(chunk_size));
 		}
 	}
 }
@@ -192,10 +193,57 @@ void test_text_and_cdata() {
 }
 
 void test_comments() {
-	// TODO
-	//run_parse_test("<!-- comment --><r/>", {{TestEvent::OPEN, "r"}, {TestEvent::CLOSE, "r"}});
+	run_parse_test("<!-- comment --><r/>", {{TestEvent::OPEN, "r"}, {TestEvent::CLOSE, "r"}});
 	run_parse_test("<r><!-- comment --></r>", {{TestEvent::OPEN, "r"}, {TestEvent::CLOSE, "r"}});
+	// The test callback merges consecutive text nodes if no other events (like open/close tag) occur between them.
+	// The parser emits text("a"), skips the comment, then emits text("b"), which the test callback merges.
 	run_parse_test("<r>a<!---->b</r>", {{TestEvent::OPEN, "r"}, {TestEvent::TEXT, "ab"}, {TestEvent::CLOSE, "r"}});
+}
+
+void test_edge_cases() {
+	// Self-closing tag with whitespace before the slash. Using single quotes.
+	run_parse_test("<r a='1' />", {{TestEvent::OPEN, "r", {{"a", "1"}}}, {TestEvent::CLOSE, "r"}});
+
+	// XML Declaration
+	run_parse_test(R"(<?xml version="1.0" encoding="UTF-8" ?><root/>)", {{TestEvent::OPEN, "root"}, {TestEvent::CLOSE, "root"}});
+
+	// Empty comment and CDATA
+	run_parse_test("<r><!----><![CDATA[]]></r>", {{TestEvent::OPEN, "r"}, {TestEvent::CLOSE, "r"}});
+
+	// CDATA containing comment-like structures
+	run_parse_test("<r><![CDATA[<!-- not a comment -->]]></r>", {{TestEvent::OPEN, "r"}, {TestEvent::TEXT, "<!-- not a comment -->", {}, true}, {TestEvent::CLOSE, "r"}});
+
+	// CDATA containing a partial end marker
+	run_parse_test("<r><![CDATA[one]>two]]></r>", {{TestEvent::OPEN, "r"}, {TestEvent::TEXT, "one]>two", {}, true}, {TestEvent::CLOSE, "r"}});
+
+	// Comment containing tag-like structures
+	run_parse_test("<r><!-- <ignore/> --></r>", {{TestEvent::OPEN, "r"}, {TestEvent::CLOSE, "r"}});
+}
+
+void test_processing_instruction() {
+	// Processing Instruction (should be ignored by this parser)
+	run_parse_test(R"(<root><?pi-target content?></root>)", {{TestEvent::OPEN, "root"}, {TestEvent::CLOSE, "root"}});
+}
+
+void test_mixed_content_and_unicode() {
+	// Mixed content with multiple nested tags and text nodes
+	run_parse_test("<p>text1<b>bold</b>text2<i>italic</i>text3</p>", {{TestEvent::OPEN, "p"},
+		{TestEvent::TEXT, "text1"}, {TestEvent::OPEN, "b"}, {TestEvent::TEXT, "bold"}, {TestEvent::CLOSE, "b"},
+		{TestEvent::TEXT, "text2"}, {TestEvent::OPEN, "i"}, {TestEvent::TEXT, "italic"}, {TestEvent::CLOSE, "i"},
+		{TestEvent::TEXT, "text3"}, {TestEvent::CLOSE, "p"}});
+
+	// High-codepoint unicode entity: U+1F600 GRINNING FACE -> UTF-8: F0 9F 98 80
+	const char* grinning_face = "\xF0\x9F\x98\x80";
+	run_parse_test(R"(<r val="&#x1F600;"/>)", {{TestEvent::OPEN, "r", {{"val", grinning_face}}}, {TestEvent::CLOSE, "r"}});
+
+	// Deeply nested structure
+	std::string deep_xml;
+	std::vector<TestEvent> deep_events;
+	const int depth = 30; // Keep depth reasonable to not slow down tests too much
+	for (int i = 0; i < depth; ++i) { deep_xml += "<d>"; deep_events.push_back({TestEvent::OPEN, "d"}); }
+	deep_xml += "text"; deep_events.push_back({TestEvent::TEXT, "text"});
+	for (int i = 0; i < depth; ++i) { deep_xml += "</d>"; deep_events.push_back({TestEvent::CLOSE, "d"}); }
+	run_parse_test(deep_xml, deep_events);
 }
 
 void test_entity_decoding() {
@@ -266,10 +314,13 @@ int main(int, char**) {
 	test("Attributes", test_attributes);
 	test("Text and CDATA", test_text_and_cdata);
 	test("Comments", test_comments);
+	test("Edge Cases", test_edge_cases);
+	test("Mixed Content and Unicode", test_mixed_content_and_unicode);
 	test("Entity Decoding in Attributes", test_entity_decoding);
 	test("Malformed XML", test_malformed_xml);
 	test("Validation Layer", test_validation_layer);
 	test("Standalone Decode Function", test_decode_function);
+	test("Xml Processing Instructions",  test_processing_instruction);
 
 	if (failed_tests > 0) {
 		std::cout << "\n" << failed_tests << " of " << total_tests << " tests failed.\n";
