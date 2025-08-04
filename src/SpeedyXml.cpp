@@ -72,27 +72,25 @@ _start:
 		for(;;) {
 			auto *start = c, *x = (const char *)memchr(c, '>', ce - c);
 			if (!x) {
-				textEvent(std::string_view(c, ce), true);
-				if (ce[-1] == ']') // Append last 2 bytes. Might be ']]', just before the final '>'
-					lastBuffer.append(std::max(ce - 2, c), ce);
+				lastBuffer.append(c, ce); // Buffer until we find end of CDATA section.
 				curPos += nBytes;
 				return true;
 			}
 			c = x+1;
 			// Have closing '>' in x.
 			if (x - start >= 3 && strncmp(&x[-2], "]]>", 3) == 0) { // End of CDATA; In new buffer slice
+				textEvent(std::string_view(lastBuffer.data(), lastBuffer.size()), true);
+				lastBuffer.clear();
 				textEvent(std::string_view(start, &x[-2]), true);
 				s = InText;
 				break;
 			}
-			else if (x - start < 3) {
-				lastBuffer.append(start, x+1);
-				if (lastBuffer.compare("]]>") == 0) { // End of CDATA; Crossed buffer boundary
-					textEvent(std::string_view(lastBuffer.data(), lastBuffer.size() - 3), true);
-					lastBuffer.clear();
-					s = InText;
-					break;
-				}
+			lastBuffer.append(start, x+1);
+			if (lastBuffer.size() >= 3 && lastBuffer.compare(lastBuffer.size() - 3, 3, "]]>") == 0) { // End of CDATA; Crossed buffer boundary
+				textEvent(std::string_view(lastBuffer.data(), lastBuffer.size() - 3), true);
+				lastBuffer.clear();
+				s = InText;
+				break;
 			}
 			// Still in CDATA. Search for next '>'.
 		}
@@ -138,8 +136,7 @@ _start:
 				} else if ( (ce - c) >= 9 && strncmp(c, "<![CDATA[", 9) == 0 ) {
 					s = InCData;
 					curPos += nBytes;
-					if (ce[-1] == ']' && ce - c >= 11) // Append last 2 bytes. Might be ']]', just before the final '>'
-						lastBuffer.append(ce - 2, ce);
+					lastBuffer.append(c + 9, ce);
 					return true;
 				}
 			}
