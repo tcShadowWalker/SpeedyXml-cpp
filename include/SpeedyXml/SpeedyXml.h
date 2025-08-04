@@ -11,6 +11,11 @@ struct XmlAttribute {
 	std::string_view key, value;
 };
 
+
+/**
+ * @brief Callbacks called from the parser for the client to handle the parsed xml.
+ * @note The lifetime of every passed parameter is ONLY valid during the lifetime of the callback.
+ */
 class XmlParserInterface {
 public:
 	using XmlAttribute = ::SpeedyXml::XmlAttribute;
@@ -29,40 +34,49 @@ public:
 	 * @brief Feed input bytes to parser. Must be called repeatedly.
 	 * @param nBytes must be >= 1
 	 * @pre all calls except the last to feedInput must have nBytes >= 64
+	 * The parser is optimized for larger chunks to minimize overhead at buffer boundaries.
 	 * @return false if the document is not valid xml.
 	 */
 	bool feedInput (const char *data, int nBytes);
 	
 	/**
-	 * @brief Standard stream until EOF
+	 * @brief Read from standard stream until EOF
 	 * @return false if the document is not valid xml.
 	 */
 	bool readStream(std::istream &is);
 	
+	/// @brief Check whether Xml document was valid. Call after @ref readStream or after the last slice to @ref feedInput.
 	bool isValidEndOfDocument() const;
 	
 	const char *getError() const { return errMsg; }
 	
 	/**
-	 * @brief Toggle whether to fire @ref XmlParserInterface::textData events
+	 * @brief Toggle whether to fire @ref XmlParserInterface::textData events. Default is true.
 	 */
 	void setEnableTextEvent(bool enable) {
 		fireTextEvent = enable;
 	}
 	
 	/**
-	 * @brief Decode special xml chars like &amp; or &x1234;
+	 * @brief Decode special xml entities like &amp; or &x1234;
 	 * @param rawIn xml-string containing potentially encoded attributes
-	 * @param buffer temporary storage. NOTE: Will be appended to. Caller must clear.
-	 * If null, an internal buffer is used.
-	 * @return decoded string. If rawIn does not contain any special entities, returns rawIn.
+	 * @param buffer non-null string buffer used for storage if decoding is necessary. NOTE: Will be appended to. Caller must clear if desired.
+	 * @return a view of the decoded string. If no decoding was needed, it returns `rawIn`.
+	 * Optional will be unset when the input data contains characters that cannot be incoded in xml. 
 	 */
 	static std::optional<std::string_view> decodeXmlChars (std::string_view rawIn, std::string *buffer);
 	
+	/**
+	 * @brief Version of @ref decodeXmlChars using an internal buffer for decoding.
+	 * @return Lifetime of returned string-view ends when this method is called again or any other non-cost method of this object.
+	 */
 	std::optional<std::string_view> decodeXmlCharsInternalBuffer (std::string_view in) {
 		return decodeXmlChars(in, &tmpBuf);
 	}
 	
+	/**
+	 * @brief Reset parsing state for another document.
+	 */
 	void reset();
 	
 	/**
@@ -71,6 +85,7 @@ public:
 	 */
 	void enableValidation_TagNesting (int maxDepth = 64);
 	
+	/// @return byte position from start within current document.
 	std::size_t getCurrentBytePosition() const;
 private:
 	enum S : unsigned char {
