@@ -4,6 +4,7 @@ cmake_minimum_required(VERSION 3.20)
 set(CMAKE_CXX_STANDARD 20)
 
 set(BUILD_BENCHMARK OFF CACHE BOOL "" )
+option(BUILD_TESTS "Build the testing suite" ON)
 
 add_library(SpeedyXml STATIC src/SpeedyXml.cpp)
 target_include_directories(SpeedyXml PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
@@ -22,4 +23,10 @@ if(BUILD_BENCHMARK)
 		expat::expat
 		pugixml::pugixml
 	)
+endif()
+
+# --- Testing ---
+if(BUILD_TESTS)
+    enable_testing()
+	add_subdirectory(tests)
 endif()

@@ -8,9 +8,9 @@
 namespace SpeedyXml {
 
 struct XmlAttribute {
+	/// xml-attribute key and value. entities have already been xml-decoded.
 	std::string_view key, value;
 };
-
 
 /**
  * @brief Callbacks called from the parser for the client to handle the parsed xml.
@@ -20,8 +20,17 @@ class XmlParserInterface {
 public:
 	using XmlAttribute = ::SpeedyXml::XmlAttribute;
 	
+	/**
+	 * @brief notify about Opening xml-tag.
+	 * @param attribs attribute list of this xml-tag. attributes are xml-decoded.
+	 */
 	virtual void openTag (std::string_view tagName, std::span<const XmlAttribute> attribs) {}
 	virtual void closeTag (std::string_view tagName) {}
+	/**
+	 * @brief Text data between opening or closing tag
+	 * @param insideCData We are inside a CDATA section.
+	 * If false, the text data is NOT decoded. @ref decodeXmlChars must be called if the text is of interest to the client.
+	 */
 	virtual void textData (std::string_view data, bool insideCData) {}
 };
 
@@ -52,6 +61,7 @@ public:
 	
 	/**
 	 * @brief Toggle whether to fire @ref XmlParserInterface::textData events. Default is true.
+	 * Can be explicitly switched on/off between openTag/closeTag to only fire for tags where text is of interest to the client.
 	 */
 	void setEnableTextEvent(bool enable) {
 		fireTextEvent = enable;
