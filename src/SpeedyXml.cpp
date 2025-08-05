@@ -358,6 +358,8 @@ XmlStreamParser::S XmlStreamParser::handleTag (const char *openTagStart, const c
 		}
 		lastBuffer.append(end-2, end); // last 1 or 2 bytes might be '-' or '--'
 		return InComment;
+	} else if (openTagStart[1] == '?') { // Xml processing instruction.
+		return InText;
 	}
 	const bool isShortTag = (end[-1] == '/');
 	if(isShortTag)
