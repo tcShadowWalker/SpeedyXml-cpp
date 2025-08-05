@@ -91,6 +91,8 @@ public:
 	
 	/**
 	 * @brief Enable or Disable validation of tag hierarchy.
+	 * Validation will throw an exception when it encounters incorrectly nested tags.
+	 * @note It's still necessary to call isValidEndOfDocument at the end.
 	 * @param maxDepth maximum allowed nesting depth
 	 */
 	void enableValidation_TagNesting (int maxDepth = 64);

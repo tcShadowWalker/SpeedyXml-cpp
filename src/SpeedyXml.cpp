@@ -393,7 +393,8 @@ std::size_t XmlStreamParser::getCurrentBytePosition() const {
 class XmlStreamParser::ValidationLayer : public SpeedyXml::XmlParserInterface {
 public:
 	void openTag (std::string_view tagName, std::span<const XmlAttribute> attribs) override {
-		++nDepth;
+		if (++nDepth >= nesting.capacity())
+			throw std::runtime_error("Xml document validation: Max allowed nesting depth exceeded");
 		nesting.push_back(tagName.size());
 		nameBuf.append(tagName);
 		
