@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 430" width="880" height="430" font-family="-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" role="img" aria-label="Relative parse speed by document">
+<text x="24" y="34" font-size="17" font-weight="600" fill="#e6e5e0">Relative parse speed by document</text>
+<text x="24" y="56" font-size="12.5" fill="#c3c2b7">public datasets, best of the fed runs (see public_bench.sh) &#183; speedup over Expat, higher is better</text>
+<rect x="815" y="26" width="10" height="10" rx="2" fill="#008300"/>
+<text x="829" y="35" font-size="11.5" fill="#c3c2b7">Expat</text>
+<rect x="729" y="26" width="10" height="10" rx="2" fill="#c98500"/>
+<text x="743" y="35" font-size="11.5" fill="#c3c2b7">RapidXml</text>
+<rect x="650" y="26" width="10" height="10" rx="2" fill="#199e70"/>
+<text x="664" y="35" font-size="11.5" fill="#c3c2b7">PugiXml</text>
+<rect x="557" y="26" width="10" height="10" rx="2" fill="#3987e5"/>
+<text x="571" y="35" font-size="11.5" fill="#c3c2b7">SpeedyXml</text>
+<line x1="24" y1="376" x2="864" y2="376" stroke="#26262b" stroke-width="1"/>
+<path d="M 39.75 376.0 V 265.417136098174 Q 39.75 261.417136098174 43.75 261.417136098174 H 52.625 Q 56.625 261.417136098174 56.625 265.417136098174 V 376.0 Z" fill="#3987e5"/>
+<text x="48.1875" y="255.417136098174" font-size="10" font-weight="600" fill="#c3c2b7" text-anchor="middle">10.2&#215;</text>
+<path d="M 58.625 376.0 V 348.1915449023149 Q 58.625 344.1915449023149 62.625 344.1915449023149 H 71.5 Q 75.5 344.1915449023149 75.5 348.1915449023149 V 376.0 Z" fill="#199e70"/>
+<text x="67.0625" y="338.1915449023149" font-size="10" font-weight="400" fill="#8f8e85" text-anchor="middle">2.8</text>
+<path d="M 77.5 376.0 V 352.06947840738104 Q 77.5 348.06947840738104 81.5 348.06947840738104 H 90.375 Q 94.375 348.06947840738104 94.375 352.06947840738104 V 376.0 Z" fill="#c98500"/>
+<text x="85.9375" y="342.06947840738104" font-size="10" font-weight="400" fill="#8f8e85" text-anchor="middle">2.5</text>
+<path d="M 96.375 376.0 V 368.8 Q 96.375 364.8 100.375 364.8 H 109.25 Q 113.25 364.8 113.25 368.8 V 376.0 Z" fill="#008300"/>
+<text x="104.8125" y="358.8" font-size="10" font-weight="400" fill="#8f8e85" text-anchor="middle">1.0</text>
+<text x="76.5" y="396" font-size="12.5" fill="#e6e5e0" text-anchor="middle">nasa</text>
+<text x="76.5" y="412" font-size="10.5" fill="#8f8e85" text-anchor="middle">24 MiB</text>
+<path d="M 144.75 376.0 V 240.8072380486612 Q 144.75 236.8072380486612 148.75 236.8072380486612 H 157.625 Q 161.625 236.8072380486612 161.625 240.8072380486612 V 376.0 Z" fill="#3987e5"/>
+<text x="153.1875" y="230.8072380486612" font-size="10" font-weight="600" fill="#c3c2b7" text-anchor="middle">12.4&#215;</text>
+<path d="M 163.625 376.0 V 293.1549461949999 Q 163.625 289.1549461949999 167.625 289.1549461949999 H 176.5 Q 180.5 289.1549461949999 180.5 293.1549461949999 V 376.0 Z" fill="#199e70"/>
+<text x="172.0625" y="283.1549461949999" font-size="10" font-weight="400" fill="#8f8e85" text-anchor="middle">7.8</text>
+<path d="M 182.5 376.0 V 315.1111482648164 Q 182.5 311.1111482648164 186.5 311.1111482648164 H 195.375 Q 199.375 311.1111482648164 199.375 315.1111482648164 V 376.0 Z" fill="#c98500"/>
+<text x="190.9375" y="305.1111482648164" font-size="10" font-weight="400" fill="#8f8e85" text-anchor="middle">5.8</text>
+<path d="M 201.375 376.0 V 368.8 Q 201.375 364.8 205.375 364.8 H 214.25 Q 218.25 364.8 218.25 368.8 V 376.0 Z" fill="#008300"/>
+<text x="209.8125" y="358.8" font-size="10" font-weight="400" fill="#8f8e85" text-anchor="middle">1.0</text>
+<text x="181.5" y="396" font-size="12.5" fill="#e6e5e0" text-anchor="middle">stackexchange</text>
+<text x="181.5" y="412" font-size="10.5" fill="#8f8e85" text-anchor="middle">62 MiB</text>
+<path d="M 249.75 376.0 V 285.2447552700952 Q 249.75 281.2447552700952 253.75 281.2447552700952 H 262.625 Q 266.625 281.2447552700952 266.625 285.2447552700952 V 376.0 Z" fill="#3987e5"/>
+<text x="258.1875" y="275.2447552700952" font-size="10" font-weight="600" fill="#c3c2b7" text-anchor="middle">8.5&#215;</text>
+<path d="M 268.625 376.0 V 351.58804604694876 Q 268.625 347.58804604694876 272.625 347.58804604694876 H 281.5 Q 285.5 347.58804604694876 285.5 351.58804604694876 V 376.0 Z" fill="#199e70"/>
+<text x="277.0625" y="341.58804604694876" font-size="10" font-weight="400" fill="#8f8e85" text-anchor="middle">2.5</text>
+<path d="M 287.5 376.0 V 357.5808433750434 Q 287.5 353.5808433750434 291.5 353.5808433750434 H 300.375 Q 304.375 353.5808433750434 304.375 357.5808433750434 V 376.0 Z" fill="#c98500"/>
+<text x="295.9375" y="347.5808433750434" font-size="10" font-weight="400" fill="#8f8e85" text-anchor="middle">2.0</text>
+<path d="M 306.375 376.0 V 368.8 Q 306.375 364.8 310.375 364.8 H 319.25 Q 323.25 364.8 323.25 368.8 V 376.0 Z" fill="#008300"/>
+<text x="314.8125" y="358.8" font-size="10" font-weight="400" fill="#8f8e85" text-anchor="middle">1.0</text>
+<text x="286.5" y="396" font-size="12.5" fill="#e6e5e0" text-anchor="middle">treebank</text>
+<text x="286.5" y="412" font-size="10.5" fill="#8f8e85" text-anchor="middle">82 MiB</text>
+<path d="M 354.75 376.0 V 283.3683107396513 Q 354.75 279.3683107396513 358.75 279.3683107396513 H 367.625 Q 371.625 279.3683107396513 371.625 283.3683107396513 V 376.0 Z" fill="#3987e5"/>
+<text x="363.1875" y="273.3683107396513" font-size="10" font-weight="600" fill="#c3c2b7" text-anchor="middle">8.6&#215;</text>
+<path d="M 373.625 376.0 V 345.84306850440487 Q 373.625 341.84306850440487 377.625 341.84306850440487 H 386.5 Q 390.5 341.84306850440487 390.5 345.84306850440487 V 376.0 Z" fill="#199e70"/>
+<text x="382.0625" y="335.84306850440487" font-size="10" font-weight="400" fill="#8f8e85" text-anchor="middle">3.0</text>
+<path d="M 392.5 376.0 V 354.826126915134 Q 392.5 350.826126915134 396.5 350.826126915134 H 405.375 Q 409.375 350.826126915134 409.375 354.826126915134 V 376.0 Z" fill="#c98500"/>
+<text x="400.9375" y="344.826126915134" font-size="10" font-weight="400" fill="#8f8e85" text-anchor="middle">2.2</text>
+<path d="M 411.375 376.0 V 368.8 Q 411.375 364.8 415.375 364.8 H 424.25 Q 428.25 364.8 428.25 368.8 V 376.0 Z" fill="#008300"/>
+<text x="419.8125" y="358.8" font-size="10" font-weight="400" fill="#8f8e85" text-anchor="middle">1.0</text>
+<text x="391.5" y="396" font-size="12.5" fill="#e6e5e0" text-anchor="middle">swissprot</text>
+<text x="391.5" y="412" font-size="10.5" fill="#8f8e85" text-anchor="middle">110 MiB</text>
+<path d="M 459.75 376.0 V 247.48451311000522 Q 459.75 243.48451311000522 463.75 243.48451311000522 H 472.625 Q 476.625 243.48451311000522 476.625 247.48451311000522 V 376.0 Z" fill="#3987e5"/>
+<text x="468.1875" y="237.48451311000522" font-size="10" font-weight="600" fill="#c3c2b7" text-anchor="middle">11.8&#215;</text>
+<path d="M 478.625 376.0 V 343.6973791307179 Q 478.625 339.6973791307179 482.625 339.6973791307179 H 491.5 Q 495.5 339.6973791307179 495.5 343.6973791307179 V 376.0 Z" fill="#199e70"/>
+<text x="487.0625" y="333.6973791307179" font-size="10" font-weight="400" fill="#8f8e85" text-anchor="middle">3.2</text>
+<path d="M 497.5 376.0 V 345.7821337271589 Q 497.5 341.7821337271589 501.5 341.7821337271589 H 510.375 Q 514.375 341.7821337271589 514.375 345.7821337271589 V 376.0 Z" fill="#c98500"/>
+<text x="505.9375" y="335.7821337271589" font-size="10" font-weight="400" fill="#8f8e85" text-anchor="middle">3.1</text>
+<path d="M 516.375 376.0 V 368.8 Q 516.375 364.8 520.375 364.8 H 529.25 Q 533.25 364.8 533.25 368.8 V 376.0 Z" fill="#008300"/>
+<text x="524.8125" y="358.8" font-size="10" font-weight="400" fill="#8f8e85" text-anchor="middle">1.0</text>
+<text x="496.5" y="396" font-size="12.5" fill="#e6e5e0" text-anchor="middle">dblp</text>
+<text x="496.5" y="412" font-size="10.5" fill="#8f8e85" text-anchor="middle">128 MiB</text>
+<path d="M 564.75 376.0 V 270.3199499060739 Q 564.75 266.3199499060739 568.75 266.3199499060739 H 577.625 Q 581.625 266.3199499060739 581.625 270.3199499060739 V 376.0 Z" fill="#3987e5"/>
+<text x="573.1875" y="260.3199499060739" font-size="10" font-weight="600" fill="#c3c2b7" text-anchor="middle">9.8&#215;</text>
+<path d="M 583.625 376.0 V 346.5659814568323 Q 583.625 342.5659814568323 587.625 342.5659814568323 H 596.5 Q 600.5 342.5659814568323 600.5 346.5659814568323 V 376.0 Z" fill="#199e70"/>
+<text x="592.0625" y="336.5659814568323" font-size="10" font-weight="400" fill="#8f8e85" text-anchor="middle">3.0</text>
+<path d="M 602.5 376.0 V 363.46532948692777 Q 602.5 359.46532948692777 606.5 359.46532948692777 H 615.375 Q 619.375 359.46532948692777 619.375 363.46532948692777 V 376.0 Z" fill="#c98500"/>
+<text x="610.9375" y="353.46532948692777" font-size="10" font-weight="400" fill="#8f8e85" text-anchor="middle">1.5</text>
+<path d="M 621.375 376.0 V 368.8 Q 621.375 364.8 625.375 364.8 H 634.25 Q 638.25 364.8 638.25 368.8 V 376.0 Z" fill="#008300"/>
+<text x="629.8125" y="358.8" font-size="10" font-weight="400" fill="#8f8e85" text-anchor="middle">1.0</text>
+<text x="601.5" y="396" font-size="12.5" fill="#e6e5e0" text-anchor="middle">psd7003</text>
+<text x="601.5" y="412" font-size="10.5" fill="#8f8e85" text-anchor="middle">684 MiB</text>
+<path d="M 669.75 376.0 V 306.02997376335827 Q 669.75 302.02997376335827 673.75 302.02997376335827 H 682.625 Q 686.625 302.02997376335827 686.625 306.02997376335827 V 376.0 Z" fill="#3987e5"/>
+<text x="678.1875" y="296.02997376335827" font-size="10" font-weight="600" fill="#c3c2b7" text-anchor="middle">6.6&#215;</text>
+<path d="M 688.625 376.0 V 339.0685183742555 Q 688.625 335.0685183742555 692.625 335.0685183742555 H 701.5 Q 705.5 335.0685183742555 705.5 339.0685183742555 V 376.0 Z" fill="#199e70"/>
+<text x="697.0625" y="329.0685183742555" font-size="10" font-weight="400" fill="#8f8e85" text-anchor="middle">3.7</text>
+<path d="M 707.5 376.0 V 348.2042096229384 Q 707.5 344.2042096229384 711.5 344.2042096229384 H 720.375 Q 724.375 344.2042096229384 724.375 348.2042096229384 V 376.0 Z" fill="#c98500"/>
+<text x="715.9375" y="338.2042096229384" font-size="10" font-weight="400" fill="#8f8e85" text-anchor="middle">2.8</text>
+<path d="M 726.375 376.0 V 368.8 Q 726.375 364.8 730.375 364.8 H 739.25 Q 743.25 364.8 743.25 368.8 V 376.0 Z" fill="#008300"/>
+<text x="734.8125" y="358.8" font-size="10" font-weight="400" fill="#8f8e85" text-anchor="middle">1.0</text>
+<text x="706.5" y="396" font-size="12.5" fill="#e6e5e0" text-anchor="middle">osm</text>
+<text x="706.5" y="412" font-size="10.5" fill="#8f8e85" text-anchor="middle">743 MiB</text>
+<path d="M 774.75 376.0 V 129.47755231543576 Q 774.75 125.47755231543576 778.75 125.47755231543576 H 787.625 Q 791.625 125.47755231543576 791.625 129.47755231543576 V 376.0 Z" fill="#3987e5"/>
+<text x="783.1875" y="119.47755231543576" font-size="10" font-weight="600" fill="#c3c2b7" text-anchor="middle">22.4&#215;</text>
+<path d="M 793.625 376.0 V 346.2347090409894 Q 793.625 342.2347090409894 797.625 342.2347090409894 H 806.5 Q 810.5 342.2347090409894 810.5 346.2347090409894 V 376.0 Z" fill="#199e70"/>
+<text x="802.0625" y="336.2347090409894" font-size="10" font-weight="400" fill="#8f8e85" text-anchor="middle">3.0</text>
+<path d="M 812.5 376.0 V 348.8185068009352 Q 812.5 344.8185068009352 816.5 344.8185068009352 H 825.375 Q 829.375 344.8185068009352 829.375 348.8185068009352 V 376.0 Z" fill="#c98500"/>
+<text x="820.9375" y="338.8185068009352" font-size="10" font-weight="400" fill="#8f8e85" text-anchor="middle">2.8</text>
+<path d="M 831.375 376.0 V 368.8 Q 831.375 364.8 835.375 364.8 H 844.25 Q 848.25 364.8 848.25 368.8 V 376.0 Z" fill="#008300"/>
+<text x="839.8125" y="358.8" font-size="10" font-weight="400" fill="#8f8e85" text-anchor="middle">1.0</text>
+<text x="811.5" y="396" font-size="12.5" fill="#e6e5e0" text-anchor="middle">wikipedia</text>
+<text x="811.5" y="412" font-size="10.5" fill="#8f8e85" text-anchor="middle">1,073 MiB</text>
+</svg>

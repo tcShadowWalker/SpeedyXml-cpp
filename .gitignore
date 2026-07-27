@@ -6,3 +6,5 @@ build*/
 .kdev4/
 *.kdev4
 
+bench_data/
+

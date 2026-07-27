@@ -19,6 +19,13 @@ Expat is the closest comparable streaming parser.
 
 Reproduce with `cmake -DBUILD_BENCHMARK=ON` (requires expat, pugixml and rapidxml) and `./bench <file.xml>`.
 
+The picture holds across publicly available documents of different shapes (fetch and rerun with [`./tools/public_bench.sh`](./tools/public_bench.sh)):
+
+<picture>
+	<source media="(prefers-color-scheme: dark)" srcset="assets/bench-datasets-dark.svg">
+	<img alt="Grouped bar chart: across the nasa, stackexchange, treebank, swissprot, dblp, psd7003, osm and wikipedia datasets, SpeedyXml parses 6.6 to 22.4 times faster than Expat; pugixml and RapidXml reach 1.5 to 7.8 times Expat's speed" src="assets/bench-datasets-light.svg">
+</picture>
+
 ## Features
 
 - Extremely fast; *3 times faster* than the next-fastest parser (pugixml), **10 times faster** than the next-fastest streaming parser (expat)
