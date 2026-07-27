@@ -103,13 +103,14 @@ public:
 		events.push_back({TestEvent::CLOSE, std::string(tagName)});
 	}
 
-	void textData(std::string_view data, bool insideCData) override {
-		// Ignore pure whitespace text events for simpler tests
-		if (data.find_first_not_of(" \t\r\n") == std::string_view::npos) {
+	void rawTextData(std::string_view data, bool insideCData) override {
+		// Merge split deliveries first: one node may arrive in several calls, some of them pure whitespace.
+		if (!events.empty() && events.back().type == TestEvent::TEXT && events.back().is_cdata == insideCData) {
+			events.back().name_or_text.append(data);
 			return;
 		}
-		if (!events.empty() && events.back().type == TestEvent::TEXT && events.back().is_cdata == insideCData) { // merge with last call.
-			events.back().name_or_text.append(data);
+		// Ignore standalone whitespace-only text (between tags) for simpler tests
+		if (data.find_first_not_of(" \t\r\n") == std::string_view::npos) {
 			return;
 		}
 		events.push_back({TestEvent::TEXT, std::string(data), {}, insideCData});
@@ -140,8 +141,8 @@ void _run_parse_test_impl(const std::string& xml, const std::vector<TestEvent>& 
 		}
 	}
 
-	// Test 2: Various chunk sizes
-	for (size_t chunk_size = 4; chunk_size < xml.size() + 2; ++chunk_size) {
+	// Test 2: Various chunk sizes, starting at 1: the parser must be chunk-size independent.
+	for (size_t chunk_size = 1; chunk_size < xml.size() + 2; ++chunk_size) {
 		//std::cout << "STRT Chunk " << chunk_size << "\n";
 		TestCallback cb;
 		SpeedyXml::XmlStreamParser p(&cb);
@@ -221,6 +222,9 @@ void test_edge_cases() {
 	// Whitespace before '>' in a closing tag
 	run_parse_test("<r>x</r >", {{TestEvent::OPEN, "r"}, {TestEvent::TEXT, "x"}, {TestEvent::CLOSE, "r"}});
 
+	// Trailing whitespace after the root element is valid
+	run_parse_test("<r/>\n  \n", {{TestEvent::OPEN, "r"}, {TestEvent::CLOSE, "r"}});
+
 	// Empty comment and CDATA
 	run_parse_test("<r><!----><![CDATA[]]></r>", {{TestEvent::OPEN, "r"}, {TestEvent::CLOSE, "r"}});
 
@@ -232,6 +236,27 @@ void test_edge_cases() {
 
 	// Comment containing tag-like structures
 	run_parse_test("<r><!-- <ignore/> --></r>", {{TestEvent::OPEN, "r"}, {TestEvent::CLOSE, "r"}});
+}
+
+void test_max_buffer_size() {
+	TestCallback cb;
+	SpeedyXml::XmlStreamParser p(&cb);
+	p.setMaxBufferSize(8);
+	// Only tags are buffered (text/CDATA stream through), so the limit applies to a tag spanning slices.
+	std::string xml = R"(<r long_attribute="0123456789"/>)";
+	bool ok = p.feedInput(xml.data(), 4); // "<r l" buffers 4 tag bytes: fine
+	ASSERT(ok);
+	ok = p.feedInput(xml.data() + 4, 12); // 16 buffered tag bytes now: over the limit
+	ASSERT(!ok);
+	ASSERT(std::string_view(p.getError()).find("maximum") != std::string_view::npos);
+
+	// A long text node must NOT be limited: it is streamed, not buffered.
+	p.reset();
+	p.setMaxBufferSize(8);
+	std::string xml2 = "<r>0123456789abcdef</r>";
+	for (size_t i = 0; i < xml2.size(); i += 4)
+		ASSERT(p.feedInput(xml2.data() + i, std::min<size_t>(4, xml2.size() - i)));
+	ASSERT(p.isValidEndOfDocument());
 }
 
 void test_doctype() {
@@ -280,6 +305,7 @@ void test_malformed_xml() {
 	run_parse_test("<r>text", {}, false);
 	run_parse_test(R"(<r a="&notanentity;"/>)", {}, false);
 	run_parse_test("<r>trailing", {}, false);
+	run_parse_test("<r/>junk", {}, false); // non-whitespace data after the root element
 	run_parse_test(R"(<r a=">)", {}, false); // unterminated attribute value containing '>'
 }
 
@@ -298,7 +324,7 @@ void test_validation_layer() {
 	bool did_throw = false;
 	try {
 		p.feedInput(invalid_xml.data(), invalid_xml.size());
-	} catch (const std::exception &e) {
+	} catch (const SpeedyXml::XmlValidationException &e) {
 		did_throw = true;
 		ASSERT_EQ_STR(std::string(e.what()), "Bad Xml Document nesting CloseTag: Expected c was r");
 	}
@@ -364,6 +390,7 @@ int main(int, char**) {
 	test("Standalone Decode Function", test_decode_function);
 	test("Xml Processing Instructions",  test_processing_instruction);
 	test("Doctype", test_doctype);
+	test("Max Buffer Size", test_max_buffer_size);
 
 	if (failed_tests > 0) {
 		std::cout << "\n" << failed_tests << " of " << total_tests << " tests failed.\n";

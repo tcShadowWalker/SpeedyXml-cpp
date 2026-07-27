@@ -26,7 +26,7 @@ public:
 			std::cout << "| " << std::string_view(&fullDoc[ p->getCurrentBytePosition() ], tagName.size() + 2) << "\n";
 		}
 	}
-	void textData (std::string_view data, bool insideCData) override {
+	void rawTextData (std::string_view data, bool insideCData) override {
 		if (data.find_first_not_of(" \t\n") == data.npos)
 			return;
 		char c = insideCData ? 'C' : 'N';

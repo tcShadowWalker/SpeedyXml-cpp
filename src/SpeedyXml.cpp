@@ -27,6 +27,7 @@ void XmlStreamParser::reset() {
 	curPos = 0;
 	tmpPosOff = 0;
 	pendingQuote = 0;
+	trailingText = false;
 	lastBuffer.clear();
 	tmpBuf.clear();
 	errMsg = nullptr;
@@ -46,70 +47,21 @@ _start:
 		goto _SearchOpeningTag_Close;
 	}
 	else if (s == InComment) {
-		for(;;) {
-			auto *start = c, *x = (const char *)memchr(c, '>', ce - c);
-			if (!x) {
-				lastBuffer.clear(); // Might already have '--' in buffer. But it's not end of comment.
-				if (ce[-1] == '-') // Append last 2 bytes. Might be '--', just before the final '>'
-					lastBuffer.append(std::max(ce - 2, c), ce);
-				curPos += nBytes;
-				tmpPosOff = 0;
-				return true;
-			}
-			c = x+1;
-			// Have closing '>' in x.
-			if (x - start >= 3 && strncmp(&x[-2], "-->", 3) == 0) { // End of comment; In new buffer slice
-				lastBuffer.clear();
-				s = InText;
-				break;
-			}
-			else if (x - start < 3) {
-				lastBuffer.append(start, x+1);
-				if (lastBuffer.size() >= 3 && lastBuffer.compare(lastBuffer.size()-3, 3, "-->") == 0) {
-					// End of comment; Crossed buffer boundary
-					lastBuffer.clear();
-					s = InText;
-					break;
-				}
-			}
-			// Still in comment. Search for next '>'.
-		}
+		if (!scanTerminator<'-', '-'>(c, ce, [](std::string_view) {})) // Comment content is discarded.
+			goto _needMore;
+		s = InText;
 	}
 	else if (s == InCData) {
-		for(;;) {
-			auto *start = c, *x = (const char *)memchr(c, '>', ce - c);
-			if (!x) {
-				lastBuffer.append(c, ce); // Buffer until we find end of CDATA section.
-				curPos += nBytes;
-				tmpPosOff = 0;
-				return true;
-			}
-			c = x+1;
-			// Have closing '>' in x.
-			if (x - start >= 3 && strncmp(&x[-2], "]]>", 3) == 0) { // End of CDATA; In new buffer slice
-				textEvent(std::string_view(lastBuffer.data(), lastBuffer.size()), true);
-				lastBuffer.clear();
-				textEvent(std::string_view(start, &x[-2]), true);
-				s = InText;
-				break;
-			}
-			lastBuffer.append(start, x+1);
-			if (lastBuffer.size() >= 3 && lastBuffer.compare(lastBuffer.size() - 3, 3, "]]>") == 0) { // End of CDATA; Crossed buffer boundary
-				textEvent(std::string_view(lastBuffer.data(), lastBuffer.size() - 3), true);
-				lastBuffer.clear();
-				s = InText;
-				break;
-			}
-			// Still in CDATA. Search for next '>'.
-		}
+		if (!scanTerminator<']', ']'>(c, ce, [this](std::string_view v) { if (!v.empty()) textEvent(v, true); }))
+			goto _needMore;
+		s = InText;
 	}
 	else if (s == XmlHeader) {
 		c = handleXmlHeader(c, ce);
 		if (!c) {
 			if (errMsg)
 				return false;
-			curPos += nBytes; // Header incomplete.
-			return true;
+			goto _needMore; // Header incomplete.
 		}
 		lastBuffer.clear();
 		assert(c >= data && c <= ce);
@@ -118,22 +70,17 @@ _start:
 	
 	{
 		auto *endText = (const char *)memchr(c, '<', ce - c);
-		if (endText == nullptr) { // InText crosses buffer boundary
-			lastBuffer.append(c, ce);
-			curPos += nBytes;
-			tmpPosOff = 0;
-			return true;
-		}
-		if (!lastBuffer.empty()) { // Text crossed buffer boundary.
-			lastBuffer.append(c, endText);
-			if (!lastBuffer.empty()) {
-				textEvent(lastBuffer, false);
-				lastBuffer.clear();
+		if (endText == nullptr) { // Text continues in the next slice: deliver this part right away.
+			if (c != ce) {
+				textEvent(std::string_view(c, ce), false);
+				if (!trailingText && std::string_view(c, ce).find_first_not_of(wspace) != std::string_view::npos)
+					trailingText = true; // Invalid if the document ends without another tag; see isValidEndOfDocument.
 			}
-		} else {
-			if (endText > c)
-				textEvent(std::string_view(c, endText), false);
+			goto _needMore;
 		}
+		if (endText > c)
+			textEvent(std::string_view(c, endText), false);
+		trailingText = false; // Text followed by '<' is not trailing; whatever follows determines validity.
 		// Have opening tag.
 		c = endText;
 		// goes next to _SearchOpeningTag_Close
@@ -146,9 +93,7 @@ _start:
 			if (!q) { // Value continues in the next chunk.
 				lastBuffer.append(c, ce);
 				s = InOpenTag;
-				curPos += nBytes;
-				tmpPosOff = 0;
-				return true;
+				goto _needMore;
 			}
 			pendingQuote = 0;
 			scanFrom = q + 1;
@@ -158,24 +103,17 @@ _start:
 			if (lastBuffer.empty()) { // First buffered slice.
 				if ( (ce - c) >= 4 && strncmp(c, "<!--", 4) == 0 ) {
 					s = InComment;
-					curPos += nBytes;
-					tmpPosOff = 0;
-					if (ce[-1] == '-' && ce - c >= 5) // Append last 2 bytes. Might be '--', just before the final '>'
-						lastBuffer.append(ce - 2, ce);
-					return true;
+					c += 4;
+					goto _start; // The comment scanner consumes the rest of the slice.
 				} else if ( (ce - c) >= 9 && strncmp(c, "<![CDATA[", 9) == 0 ) {
 					s = InCData;
-					curPos += nBytes;
-					tmpPosOff = 0;
-					lastBuffer.append(c + 9, ce);
-					return true;
+					c += 9;
+					goto _start; // The CDATA scanner streams the rest of the slice.
 				}
 			}
 			lastBuffer.append(c, ce);
 			s = InOpenTag;
-			curPos += nBytes;
-			tmpPosOff = 0;
-			return true;
+			goto _needMore;
 		}
 		tmpPosOff = c - data;
 		if (!lastBuffer.empty()) { // Had tag across buffer boundary. Need to copy current remainder.
@@ -195,7 +133,63 @@ _start:
 		c = endTag + 1;
 		goto _start; // Parsed OpeningTag; we're back to another Text. (Or still in this tag, if s == InOpenTag.)
 	}
-	// Unreachable.
+	// Only reachable via goto.
+	_needMore: // Slice consumed without completing the current section; buffered state carries over to the next call.
+	curPos += nBytes;
+	tmpPosOff = 0;
+	if (lastBuffer.size() > maxBufSize)
+		return malformedXml("Buffered document section exceeds the configured maximum (see setMaxBufferSize)");
+	return true;
+}
+
+// Scan for the 3-byte section terminator {t0, t1, '>'} ("-->" or "]]>"), which may span slice boundaries.
+// Content is streamed out through flush() as it is scanned (several calls per section are possible); only up
+// to 2 bytes of a potential partial terminator are retained in lastBuffer between calls.
+// Returns true with c one past the terminator, or false when the slice is exhausted first.
+template<char t0, char t1, class Flush>
+bool XmlStreamParser::scanTerminator (const char *&c, const char *ce, Flush &&flush)
+{
+	for(;;) {
+		auto *start = c, *x = (const char *)memchr(c, '>', ce - c);
+		if (!x) { // No '>' left: emit pending content, but retain the last 2 bytes — they may start the terminator.
+			if (const std::size_t sliceLen = ce - c; lastBuffer.size() + sliceLen > 2) {
+				const std::size_t flushFromBuf = std::min(lastBuffer.size(), lastBuffer.size() + sliceLen - 2);
+				flush(std::string_view(lastBuffer.data(), flushFromBuf));
+				const char *keepFrom = ce - std::min<std::size_t>(2, sliceLen);
+				flush(std::string_view(c, keepFrom));
+				lastBuffer.erase(0, flushFromBuf);
+				lastBuffer.append(keepFrom, ce);
+			} else
+				lastBuffer.append(c, ce);
+			return false;
+		}
+		c = x+1;
+		// Have closing '>' in x.
+		if (x - start >= 3) {
+			if (x[-2] == t0 && x[-1] == t1) { // Terminator, completely inside this slice.
+				flush(std::string_view(lastBuffer.data(), lastBuffer.size()));
+				flush(std::string_view(start, &x[-2]));
+				lastBuffer.clear();
+				return true;
+			}
+			// A '>' inside the section: everything pending is plain content.
+			flush(std::string_view(lastBuffer.data(), lastBuffer.size()));
+			flush(std::string_view(start, x+1));
+			lastBuffer.clear();
+		} else {
+			lastBuffer.append(start, x+1); // The terminator might span the slice boundary.
+			if (const std::size_t bs = lastBuffer.size(); bs >= 3 && lastBuffer[bs-3] == t0 && lastBuffer[bs-2] == t1) {
+				flush(std::string_view(lastBuffer.data(), bs - 3)); // lastBuffer[bs-1] is the terminator's '>'.
+				lastBuffer.clear();
+				return true;
+			}
+			else if (const std::size_t bs2 = lastBuffer.size(); bs2 > 2) { // Plain content: emit all but the last 2 bytes.
+				flush(std::string_view(lastBuffer.data(), bs2 - 2));
+				lastBuffer.erase(0, bs2 - 2);
+			}
+		}
+		// Still inside the section. Search for the next '>'.
+	}
 }
 
 bool XmlStreamParser::readStream(std::istream &is)
@@ -321,7 +315,7 @@ bool XmlStreamParser::parseAttributes(const char *c, const char *end, int *nAttr
 	// Decoded values append to tmpBuf and views into it are stored until the openTag callback.
 	// Decoding never expands, so reserving the raw size up front guarantees no reallocation invalidates earlier views.
 	if (tmpBuf.capacity() < tmpBuf.size() + (end - c))
-		tmpBuf.reserve(tmpBuf.size() + (end - c) * 1.5 + 20);
+		tmpBuf.reserve(tmpBuf.size() + (end - c) * 2 + 20);
 	XmlAttribute at;
 	while(true) {
 		for(;; ++c) { // Skip spaces.
@@ -445,7 +439,7 @@ class XmlStreamParser::ValidationLayer : public SpeedyXml::XmlParserInterface {
 public:
 	void openTag (std::string_view tagName, std::span<const XmlAttribute> attribs) override {
 		if (++nDepth >= nesting.capacity()) // We rely on reserve(maxDepth) having reserved exactly maxDepth; nesting never outgrows it.
-			throw std::runtime_error("Xml document validation: Max allowed nesting depth exceeded");
+			throw XmlValidationException("Xml document validation: Max allowed nesting depth exceeded");
 		nesting.push_back(tagName.size());
 		nameBuf.append(tagName);
 		
@@ -454,17 +448,17 @@ public:
 	void closeTag (std::string_view tagName) override {
 		--nDepth;
 		if (nesting.size() == 0)
-			throw std::runtime_error("Bad Xml Document nesting: More tags closed than open");
+			throw XmlValidationException("Bad Xml Document nesting: More tags closed than open");
 		std::string_view exp {&nameBuf[nameBuf.size() - nesting.back()], nesting.back()};
 		if (exp != tagName)
-			throw std::runtime_error("Bad Xml Document nesting CloseTag: Expected " + std::string(exp) + " was "+ std::string(tagName));
+			throw XmlValidationException("Bad Xml Document nesting CloseTag: Expected " + std::string(exp) + " was "+ std::string(tagName));
 		nameBuf.resize(nameBuf.size() - nesting.back());
 		nesting.pop_back();
 		
 		next->closeTag(tagName);
 	}
-	void textData (std::string_view data, bool insideCData) override {
-		next->textData(data, insideCData);
+	void rawTextData (std::string_view data, bool insideCData) override {
+		next->rawTextData(data, insideCData);
 	}
 	
 	bool isValidDocument() const { return nDepth == 0; }
@@ -499,10 +493,8 @@ void XmlStreamParser::enableValidation_TagNesting (int maxDepth) {
 bool XmlStreamParser::isValidEndOfDocument() const {
 	if (s != InText)
 		return false;
-	for(const char *c = lastBuffer.data(), *ce = c + lastBuffer.size(); c < ce; ++c) {
-		if (!_isSpace(*c))
-			return false; // Trailing data
-	}
+	if (trailingText) // Non-whitespace text after the last tag.
+		return false;
 	if (flags & FL_HAS_VALIDATION) {
 		if (!((ValidationLayer*)this->cb)->isValidDocument())
 			return false;

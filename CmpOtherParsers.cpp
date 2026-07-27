@@ -12,6 +12,8 @@
 // /usr/bin/time -v ./cmp xml/large.xml
 // Measured: 3 seconds for 235 MB Xml. Expat.
 
+constexpr const unsigned BUFF_SIZE = 1 * 1024 * 1024;
+
 bool useRawExpat (const char *filename)
 {
 	std::ifstream istr (filename, std::ios::in | std::ios::binary);
@@ -32,7 +34,6 @@ bool useRawExpat (const char *filename)
 	XML_SetElementHandler(m_pParser, xmlStartElement, xmlEndElement);
 
 	bool bSuccess = true;
-	static const int BUFF_SIZE = 4 * 4096;
 	for(bool done = false; !done; ) {
 		char *xmlBuf = (char*)XML_GetBuffer(m_pParser, BUFF_SIZE);
 		
@@ -73,7 +74,7 @@ bool useSpeedyXml (const char *filename)
 	
 	SpeedyXml::XmlStreamParser p (&dummyCb);
 	for(;;) {
-		char buf[4 * 4096];
+		char buf[BUFF_SIZE];
 		int r = fread(buf, 1, sizeof(buf), f);
 		if (r == 0) {
 			if (!feof(f)) {

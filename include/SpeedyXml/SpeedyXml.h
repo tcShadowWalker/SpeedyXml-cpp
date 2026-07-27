@@ -3,6 +3,7 @@
 #include <vector>
 #include <span>
 #include <optional>
+#include <stdexcept>
 #include <iosfwd>
 
 namespace SpeedyXml {
@@ -10,6 +11,12 @@ namespace SpeedyXml {
 struct XmlAttribute {
 	/// xml-attribute key and value. entities have already been xml-decoded.
 	std::string_view key, value;
+};
+
+/// Thrown by the validation layer (@ref XmlStreamParser::enableValidation_TagNesting) for incorrectly nested documents.
+class XmlValidationException : public std::runtime_error {
+public:
+	using std::runtime_error::runtime_error;
 };
 
 /**
@@ -27,25 +34,24 @@ public:
 	virtual void openTag (std::string_view tagName, std::span<const XmlAttribute> attribs) {}
 	virtual void closeTag (std::string_view tagName) {}
 	/**
-	 * @brief Text data between opening or closing tag
+	 * @brief Text data between opening or closing tag. Raw: entities are NOT decoded (unlike attributes).
+	 * May be called multiple times for one text node or CDATA section (content is streamed, not accumulated).
 	 * @param insideCData We are inside a CDATA section.
-	 * If false, the text data is NOT decoded. @ref decodeXmlChars must be called if the text is of interest to the client.
+	 * If false, @ref XmlStreamParser::decodeXmlChars must be called if the text is of interest to the client.
 	 */
-	virtual void textData (std::string_view data, bool insideCData) {}
+	virtual void rawTextData (std::string_view data, bool insideCData) {}
 };
 
 class XmlStreamParser {
 public:
 	XmlStreamParser(XmlParserInterface *p);
-	XmlStreamParser(const XmlStreamParser &) = delete; // cb may own a heap-allocated validation layer
+	XmlStreamParser(const XmlStreamParser &) = delete;
 	XmlStreamParser &operator=(const XmlStreamParser &) = delete;
 	~XmlStreamParser();
 	
 	/**
 	 * @brief Feed input bytes to parser. Must be called repeatedly.
-	 * @param nBytes must be >= 1
-	 * @pre all calls except the last to feedInput must have nBytes >= 64
-	 * The parser is optimized for larger chunks to minimize overhead at buffer boundaries.
+	 * @param nBytes must be >= 1. Feed large chunks (e.g. 1 MiB) for good performance.
 	 * @return false if the document is not valid xml.
 	 */
 	bool feedInput (const char *data, int nBytes);
@@ -61,8 +67,11 @@ public:
 	
 	const char *getError() const { return errMsg; }
 	
+	/// @brief Guard buffer for opening tag spanning input slices against hostile documents; Default 1 MiB.
+	void setMaxBufferSize (std::size_t maxBytes) { maxBufSize = maxBytes; }
+
 	/**
-	 * @brief Toggle whether to fire @ref XmlParserInterface::textData events. Default is true.
+	 * @brief Toggle whether to fire @ref XmlParserInterface::rawTextData events. Default is true.
 	 * Can be explicitly switched on/off between openTag/closeTag to only fire for tags where text is of interest to the client.
 	 */
 	void setEnableTextEvent(bool enable) {
@@ -93,7 +102,7 @@ public:
 	
 	/**
 	 * @brief Enable or Disable validation of tag hierarchy.
-	 * Validation will throw an exception when it encounters incorrectly nested tags.
+	 * Validation will throw @ref XmlValidationException when it encounters incorrectly nested tags.
 	 * @note It's still necessary to call isValidEndOfDocument at the end.
 	 * @param maxDepth maximum allowed nesting depth
 	 */
@@ -115,9 +124,11 @@ private:
 		FL_HAS_VALIDATION = 1U << 0,
 	};
 	unsigned char flags = 0; // Not cleared by reset(): an installed validation layer survives it.
-	char pendingQuote = 0; // Set when the tag-end scan cut inside this quoted attribute value; the real '>' comes after its closing quote.
+	char pendingQuote; // Set when the tag-end scan cut inside this quoted attribute value; the real '>' comes after its closing quote.
+	bool trailingText; // Non-whitespace text was emitted with no tag following (yet); invalid at document end.
 	bool fireTextEvent;
 	unsigned tmpPosOff;
+	unsigned maxBufSize = 1 << 20; // 1 MiB; see setMaxBufferSize
 	std::size_t curPos;
 	std::string lastBuffer;
 	std::string tmpBuf;
@@ -135,12 +146,15 @@ private:
 	
 	S handleTag (const char *openTagStart, const char *end);
 	void resetValidationLayer();
+
+	template<char t0, char t1, class Flush>
+	bool scanTerminator (const char *&c, const char *ce, Flush &&flush);
 	bool parseAttributes(const char *c, const char *end, int *nAttrs);
 	const char *handleXmlHeader (const char *headStart, const char *end);
 	
 	void textEvent (std::string_view data, bool insideCData) {
 		if (fireTextEvent)
-			cb->textData(data, insideCData);
+			cb->rawTextData(data, insideCData);
 	}
 };
 

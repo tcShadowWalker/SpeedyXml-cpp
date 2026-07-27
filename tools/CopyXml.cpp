@@ -23,7 +23,7 @@ class CopyXml : public SpeedyXml::XmlParserInterface {
 public:
 	void openTag (std::string_view tagName, std::span<const XmlAttribute> attribs) override;
 	void closeTag (std::string_view tagName) override;
-	void textData (std::string_view data, bool insideCData) override;
+	void rawTextData (std::string_view data, bool insideCData) override;
 	
 	bool isValidDocument() const { return nDepth == 0; }
 	
@@ -54,7 +54,7 @@ void CopyXml::closeTag (std::string_view tagName) {
 	--nDepth;
 	o << "</" << tagName << '>';
 }
-void CopyXml::textData (std::string_view data, bool insideCData) {
+void CopyXml::rawTextData (std::string_view data, bool insideCData) {
 	if (!insideCData) {
 		o << data;
 	} else {
