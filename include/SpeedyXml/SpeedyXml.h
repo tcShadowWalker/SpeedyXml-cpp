@@ -37,6 +37,8 @@ public:
 class XmlStreamParser {
 public:
 	XmlStreamParser(XmlParserInterface *p);
+	XmlStreamParser(const XmlStreamParser &) = delete; // cb may own a heap-allocated validation layer
+	XmlStreamParser &operator=(const XmlStreamParser &) = delete;
 	~XmlStreamParser();
 	
 	/**
@@ -112,7 +114,7 @@ private:
 	enum Flags : unsigned char {
 		FL_HAS_VALIDATION = 1U << 0,
 	};
-	unsigned char flags;
+	unsigned char flags = 0; // Not cleared by reset(): an installed validation layer survives it.
 	bool fireTextEvent;
 	unsigned tmpPosOff;
 	std::size_t curPos;

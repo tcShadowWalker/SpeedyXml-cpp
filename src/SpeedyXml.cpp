@@ -5,6 +5,7 @@
 #include <string.h>
 #include <charconv>
 #include <algorithm>
+#include <bit>
 #include <stdexcept>
 #include <istream>
 #include <iostream>
@@ -22,12 +23,14 @@ XmlStreamParser::XmlStreamParser(XmlParserInterface *p) : cb(p) {
 
 void XmlStreamParser::reset() {
 	s = XmlHeader;
-	flags = 0;
 	fireTextEvent = true;
 	curPos = 0;
+	tmpPosOff = 0;
 	lastBuffer.clear();
 	tmpBuf.clear();
 	errMsg = nullptr;
+	if (flags & FL_HAS_VALIDATION) // Keep the installed validation layer, but clear its state.
+		((ValidationLayer*)cb)->reset();
 }
 
 bool XmlStreamParser::feedInput (const char * const data, int nBytes)
@@ -49,6 +52,7 @@ _start:
 				if (ce[-1] == '-') // Append last 2 bytes. Might be '--', just before the final '>'
 					lastBuffer.append(std::max(ce - 2, c), ce);
 				curPos += nBytes;
+				tmpPosOff = 0;
 				return true;
 			}
 			c = x+1;
@@ -76,6 +80,7 @@ _start:
 			if (!x) {
 				lastBuffer.append(c, ce); // Buffer until we find end of CDATA section.
 				curPos += nBytes;
+				tmpPosOff = 0;
 				return true;
 			}
 			c = x+1;
@@ -102,8 +107,8 @@ _start:
 		if (!c) {
 			if (errMsg)
 				return false;
-			else // Header incomplete.
-				return true;
+			curPos += nBytes; // Header incomplete.
+			return true;
 		}
 		lastBuffer.clear();
 		assert(c >= data && c <= ce);
@@ -115,6 +120,7 @@ _start:
 		if (endText == nullptr) { // InText crosses buffer boundary
 			lastBuffer.append(c, ce);
 			curPos += nBytes;
+			tmpPosOff = 0;
 			return true;
 		}
 		if (!lastBuffer.empty()) { // Text crossed buffer boundary.
@@ -136,15 +142,17 @@ _start:
 		auto *endTag = (const char *)memchr(c, '>', ce - c);
 		if (endTag == nullptr) { // Opening tag across buffer boundary.
 			if (lastBuffer.empty()) { // First buffered slice.
-				if ( (ce - c) >= 3 && strncmp(c, "<--", 3) == 0 ) {
+				if ( (ce - c) >= 4 && strncmp(c, "<!--", 4) == 0 ) {
 					s = InComment;
 					curPos += nBytes;
+					tmpPosOff = 0;
 					if (ce[-1] == '-' && ce - c >= 5) // Append last 2 bytes. Might be '--', just before the final '>'
 						lastBuffer.append(ce - 2, ce);
 					return true;
 				} else if ( (ce - c) >= 9 && strncmp(c, "<![CDATA[", 9) == 0 ) {
 					s = InCData;
 					curPos += nBytes;
+					tmpPosOff = 0;
 					lastBuffer.append(c + 9, ce);
 					return true;
 				}
@@ -152,6 +160,7 @@ _start:
 			lastBuffer.append(c, ce);
 			s = InOpenTag;
 			curPos += nBytes;
+			tmpPosOff = 0;
 			return true;
 		}
 		tmpPosOff = c - data;
@@ -193,20 +202,22 @@ bool XmlStreamParser::readStream(std::istream &is)
 
 const char *XmlStreamParser::handleXmlHeader (const char *headStart, const char *end)
 {
+	static constexpr std::string_view hdrEnd = "?>";
 	if (lastBuffer.size() > 0) { // Already inside XmlHeader
 		lastBuffer.append(headStart, end);
-		const char *x = (const char*)memmem(lastBuffer.data(), lastBuffer.size(), " ?>", 3);
-		if (x)
-			return end - ((&lastBuffer.back()) - (x + 3)) - 1;
+		const char *lb = lastBuffer.data(), *le = lb + lastBuffer.size();
+		const char *x = std::search(lb, le, hdrEnd.begin(), hdrEnd.end());
+		if (x != le)
+			return end - (le - (x + 2));
 		if (lastBuffer.size() >= 1024) {
 			malformedXml("Did not find end of XmlHeader");
 		}
 		return nullptr;
 	}
-	else if (strncmp(headStart, "<?xml ", 6) == 0) { // If we have an Xml header, it must be at the first byte.
-		const char *x = (const char*)memmem(headStart, end - headStart, " ?>", 3);
-		if (x) // Had Valid header inside first buffer chunk. (Normal case)
-			return x + 3;
+	else if ((end - headStart) >= 6 && strncmp(headStart, "<?xml ", 6) == 0) { // If we have an Xml header, it must be at the first byte.
+		const char *x = std::search(headStart, end, hdrEnd.begin(), hdrEnd.end());
+		if (x != end) // Had Valid header inside first buffer chunk. (Normal case)
+			return x + 2;
 		if (lastBuffer.size() + (end - headStart) >= 1024) {
 			malformedXml("Did not find end of XmlHeader");
 			return nullptr;
@@ -220,7 +231,8 @@ const char *XmlStreamParser::handleXmlHeader (const char *headStart, const char 
 std::optional<std::string_view> XmlStreamParser::decodeXmlChars (std::string_view in, std::string *buffer) {
 	
 	const char *sc = in.data(), *end = in.end();
-	
+
+	static_assert(std::endian::native == std::endian::little, "Entity matching constants below assume little-endian byte order");
 	static const uint32_t
 		S_lt = ((';' << 16) + ('t' << 8) + ('l' << 0) /* +1byte */), // &lt;
 		S_gt = ((';' << 16) + ('t' << 8) + ('g' << 0) /* +1byte */), // &gt;
@@ -245,14 +257,15 @@ std::optional<std::string_view> XmlStreamParser::decodeXmlChars (std::string_vie
 		}
 	have_first:
 		o.append(sc, n);
-		uint32_t v;
-		memcpy(&v, n+1, 4);
+		const std::size_t avail = end - (n + 1); // The '&' may sit close to the end of input; never read past it.
+		uint32_t v = 0;
+		memcpy(&v, n+1, std::min<std::size_t>(avail, 4)); // Zero-padded: a truncated entity cannot match any constant.
 		if ((v & 0x00FFFFFF) == S_lt) { o.push_back('<'); sc = n+4; }
 		else if ((v & 0x00FFFFFF) == S_gt) { o.push_back('>'); sc = n+4; }
 		else if (v == S_amp) { o.push_back('&'); sc = n+5; }
-		else if (v == S_apos && n[5] == ';') { o.push_back('\''); sc = n+6; }
-		else if (v == S_quot && n[5] == ';') { o.push_back('"'); sc = n+6; }
-		else if (n[1] == '#') {
+		else if (v == S_apos && avail >= 5 && n[5] == ';') { o.push_back('\''); sc = n+6; }
+		else if (v == S_quot && avail >= 5 && n[5] == ';') { o.push_back('"'); sc = n+6; }
+		else if (avail >= 2 && n[1] == '#') {
 			std::from_chars_result res;
 			uint32_t c;
 			if (n[2] == 'x') { // Hex: &#xhhhh;
@@ -261,23 +274,24 @@ std::optional<std::string_view> XmlStreamParser::decodeXmlChars (std::string_vie
 				res = std::from_chars(&n[2], end, c, 10);
 			}
 			if (res.ptr == end || *res.ptr != ';' || res.ec != std::errc()) { return {}; }
-			if (c < 0x0000007F) {
+			if (c > 0x10FFFF || (c >= 0xD800 && c <= 0xDFFF)) { return {}; } // Beyond Unicode range, or UTF-16 surrogate.
+			if (c <= 0x0000007F) {
 				o.push_back(c);
-			} else if (c < 0x000007FF) {
+			} else if (c <= 0x000007FF) {
 				o.push_back( (c >> 6) | 0xc0);
 				o.push_back( (c & 0x3f) | 0x80);
-			} else if (c < 0x0000FFFF) {
+			} else if (c <= 0x0000FFFF) {
 				o.push_back( (c >> 12) | 0xe0);
 				o.push_back( ((c >> 6) & 0x3f) | 0x80);
 				o.push_back( (c & 0x3f) | 0x80);
 
-			} else { // c < 0x001FFFFF
+			} else { // c <= 0x0010FFFF
 				o.push_back( (c >> 18) | 0xf0);
 				o.push_back( ((c >> 12) & 0x3f) | 0x80);
 				o.push_back( ((c >> 6) & 0x3f) | 0x80);
 				o.push_back( (c & 0x3f) | 0x80);
 			}
-			
+
 			sc = res.ptr + 1;
 		} else { // Invalid.
 			return {};
@@ -287,6 +301,10 @@ std::optional<std::string_view> XmlStreamParser::decodeXmlChars (std::string_vie
 }
 
 bool XmlStreamParser::parseAttributes(const char *c, const char *end, int *nAttrs) {
+	// Decoded values append to tmpBuf and views into it are stored until the openTag callback.
+	// Decoding never expands, so reserving the raw size up front guarantees no reallocation invalidates earlier views.
+	if (tmpBuf.capacity() < tmpBuf.size() + (end - c))
+		tmpBuf.reserve(tmpBuf.size() + (end - c) * 1.5 + 20);
 	XmlAttribute at;
 	while(true) {
 		for(;; ++c) { // Skip spaces.
@@ -339,15 +357,17 @@ XmlStreamParser::S XmlStreamParser::handleTag (const char *openTagStart, const c
 	assert(*end == '>');
 	
 	if (openTagStart[1] == '/') { // Closing tag
-		cb->closeTag(std::string_view(&openTagStart[2], end));
+		const char *e = end;
+		while (e > openTagStart + 2 && _isSpace(e[-1])) --e; // '</name >' is valid xml
+		cb->closeTag(std::string_view(&openTagStart[2], e));
 		return InText;
-	} else if (openTagStart[1] == '!') { // Comment or CDATA
+	} else if (openTagStart[1] == '!') { // Comment, CDATA or markup declaration
 		if ((end-openTagStart) >= 6 && memcmp(openTagStart, "<!--", 4) == 0
 			&& memcmp(end - 2, "-->", 3) == 0) {
 			return InText; // Valid comment tag, start from end in one buf chunk. comment end. text starts.
 		}
 		else if ((end-openTagStart) >= 9 && memcmp(openTagStart, "<![CDATA[", 9) == 0) { // New CDATA
-			
+
 			if (memcmp(end - 2, "]]>", 3) == 0) { // End of CDATA
 				textEvent(std::string_view(openTagStart+9, end-2), true);
 				return InText;
@@ -356,22 +376,26 @@ XmlStreamParser::S XmlStreamParser::handleTag (const char *openTagStart, const c
 				return InCData;
 			}
 		}
-		lastBuffer.append(end-2, end); // last 1 or 2 bytes might be '-' or '--'
-		return InComment;
+		else if ((end-openTagStart) >= 4 && memcmp(openTagStart, "<!--", 4) == 0) { // Comment containing '>'; keep scanning for '-->'
+			lastBuffer.append(end-2, end); // last 1 or 2 bytes might be '-' or '--'
+			return InComment;
+		}
+		// Other markup declaration, e.g. <!DOCTYPE. Skip it.
+		if (memchr(openTagStart, '[', end - openTagStart)) {
+			malformedXml("DOCTYPE with internal subset is not supported");
+			return Invalid;
+		}
+		return InText;
 	} else if (openTagStart[1] == '?') { // Xml processing instruction.
 		return InText;
 	}
 	const bool isShortTag = (end[-1] == '/');
 	if(isShortTag)
 		--end;
-	//auto *tagNameE = (const char *)memchr(openTagStart, ' ', end - openTagStart);
-	auto *tagNameE = std::find_first_of(openTagStart, end, wspace.begin(), wspace.end());
+	auto *tagNameE = std::find_first_of(openTagStart, end, wspace.begin(), wspace.end()); // Returns end when there is no whitespace, i.e. no attributes.
 	int numAttrs = 0;
-	if (tagNameE) { // Parse attributes
-		if (!parseAttributes(tagNameE, end, &numAttrs))
-			return Invalid;
-	} else
-		tagNameE = end;
+	if (tagNameE != end && !parseAttributes(tagNameE, end, &numAttrs))
+		return Invalid;
 	//
 	const std::string_view tagName(openTagStart+1, tagNameE);
 	cb->openTag(tagName, std::span(&attrs[0], numAttrs));
@@ -393,7 +417,7 @@ std::size_t XmlStreamParser::getCurrentBytePosition() const {
 class XmlStreamParser::ValidationLayer : public SpeedyXml::XmlParserInterface {
 public:
 	void openTag (std::string_view tagName, std::span<const XmlAttribute> attribs) override {
-		if (++nDepth >= nesting.capacity())
+		if (++nDepth >= nesting.capacity()) // We rely on reserve(maxDepth) having reserved exactly maxDepth; nesting never outgrows it.
 			throw std::runtime_error("Xml document validation: Max allowed nesting depth exceeded");
 		nesting.push_back(tagName.size());
 		nameBuf.append(tagName);
@@ -417,7 +441,13 @@ public:
 	}
 	
 	bool isValidDocument() const { return nDepth == 0; }
-	
+
+	void reset() {
+		nDepth = 0;
+		nameBuf.clear();
+		nesting.clear();
+	}
+
 	ValidationLayer (int maxDepth, XmlParserInterface * n) : next(n) {
 		nameBuf.reserve(maxDepth * 32);
 		nesting.reserve(maxDepth);

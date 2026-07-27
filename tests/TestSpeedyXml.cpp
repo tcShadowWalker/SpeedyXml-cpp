@@ -184,6 +184,10 @@ void test_simple_tags() {
 void test_attributes() {
 	run_parse_test(R"(<r a="1" b="2"/>)", {{TestEvent::OPEN, "r", {{"a", "1"}, {"b", "2"}}}, {TestEvent::CLOSE, "r"}});
 	run_parse_test(R"(<r b="2"   a="1" />)", {{TestEvent::OPEN, "r", {{"a", "1"}, {"b", "2"}}}, {TestEvent::CLOSE, "r"}});
+
+	// Two decoded attributes: the second decode must not invalidate the first one's view (tmpBuf reallocation)
+	std::string big(200, 'x');
+	run_parse_test("<r a=\"&amp;\" b=\"" + big + "&lt;\"/>", {{TestEvent::OPEN, "r", {{"a", "&"}, {"b", big + "<"}}}, {TestEvent::CLOSE, "r"}});
 }
 
 void test_text_and_cdata() {
@@ -204,8 +208,12 @@ void test_edge_cases() {
 	// Self-closing tag with whitespace before the slash. Using single quotes.
 	run_parse_test("<r a='1' />", {{TestEvent::OPEN, "r", {{"a", "1"}}}, {TestEvent::CLOSE, "r"}});
 
-	// XML Declaration
+	// XML Declaration, with and without space before '?>'
 	run_parse_test(R"(<?xml version="1.0" encoding="UTF-8" ?><root/>)", {{TestEvent::OPEN, "root"}, {TestEvent::CLOSE, "root"}});
+	run_parse_test(R"(<?xml version="1.0"?><root/>)", {{TestEvent::OPEN, "root"}, {TestEvent::CLOSE, "root"}});
+
+	// Whitespace before '>' in a closing tag
+	run_parse_test("<r>x</r >", {{TestEvent::OPEN, "r"}, {TestEvent::TEXT, "x"}, {TestEvent::CLOSE, "r"}});
 
 	// Empty comment and CDATA
 	run_parse_test("<r><!----><![CDATA[]]></r>", {{TestEvent::OPEN, "r"}, {TestEvent::CLOSE, "r"}});
@@ -218,6 +226,12 @@ void test_edge_cases() {
 
 	// Comment containing tag-like structures
 	run_parse_test("<r><!-- <ignore/> --></r>", {{TestEvent::OPEN, "r"}, {TestEvent::CLOSE, "r"}});
+}
+
+void test_doctype() {
+	run_parse_test("<!DOCTYPE note>\n<r/>", {{TestEvent::OPEN, "r"}, {TestEvent::CLOSE, "r"}});
+	// Internal subsets are unsupported and must fail loudly instead of silently swallowing the document.
+	run_parse_test(R"(<!DOCTYPE x [<!ENTITY a "b">]><r/>)", {}, false);
 }
 
 void test_processing_instruction() {
@@ -282,6 +296,14 @@ void test_validation_layer() {
 		ASSERT_EQ_STR(std::string(e.what()), "Bad Xml Document nesting CloseTag: Expected c was r");
 	}
 	ASSERT(did_throw);
+
+	// reset() keeps the validation layer but clears its state: an aborted document must not leak into the next one.
+	p.reset();
+	std::string partial = "<r><c>";
+	ASSERT(p.feedInput(partial.data(), partial.size()));
+	p.reset();
+	ASSERT(p.feedInput(valid_xml.data(), valid_xml.size()));
+	ASSERT(p.isValidEndOfDocument());
 }
 
 void test_decode_function() {
@@ -307,6 +329,19 @@ void test_decode_function() {
 	buf.clear();
 	res = SpeedyXml::XmlStreamParser::decodeXmlChars("&#65", &buf);
 	ASSERT(!res.has_value());
+
+	buf.clear();
+	res = SpeedyXml::XmlStreamParser::decodeXmlChars("abc&", &buf); // '&' at the very end: must not read out of bounds
+	ASSERT(!res.has_value());
+
+	buf.clear();
+	res = SpeedyXml::XmlStreamParser::decodeXmlChars("&#x7F;&#x7FF;&#xFFFF;", &buf); // UTF-8 length boundaries; no overlong encodings
+	ASSERT(res.has_value() && *res == "\x7F\xDF\xBF\xEF\xBF\xBF");
+
+	buf.clear();
+	ASSERT(!SpeedyXml::XmlStreamParser::decodeXmlChars("&#xD800;", &buf).has_value()); // UTF-16 surrogate
+	buf.clear();
+	ASSERT(!SpeedyXml::XmlStreamParser::decodeXmlChars("&#x110000;", &buf).has_value()); // beyond U+10FFFF
 }
 
 int main(int, char**) {
@@ -321,6 +356,7 @@ int main(int, char**) {
 	test("Validation Layer", test_validation_layer);
 	test("Standalone Decode Function", test_decode_function);
 	test("Xml Processing Instructions",  test_processing_instruction);
+	test("Doctype", test_doctype);
 
 	if (failed_tests > 0) {
 		std::cout << "\n" << failed_tests << " of " << total_tests << " tests failed.\n";
