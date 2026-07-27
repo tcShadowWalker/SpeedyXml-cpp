@@ -4,11 +4,17 @@
 #include <sys/time.h>
 
 #include "SpeedyXml/SpeedyXml.h"
-#include "expat.h"
-#include "rapidxml/rapidxml.hpp"
-#include "pugixml.hpp"
 #include <string.h>
 #include <vector>
+#ifdef HAVE_EXPAT
+#include "expat.h"
+#endif
+#ifdef HAVE_RAPIDXML
+#include "rapidxml/rapidxml.hpp"
+#endif
+#ifdef HAVE_PUGIXML
+#include "pugixml.hpp"
+#endif
 #ifdef HAVE_LIBXML2
 #include <libxml/parser.h>
 #endif
@@ -19,6 +25,7 @@
 
 constexpr const unsigned BUFF_SIZE = 1 * 1024 * 1024;
 
+#ifdef HAVE_EXPAT
 bool useRawExpat (const char *filename)
 {
 	std::ifstream istr (filename, std::ios::in | std::ios::binary);
@@ -58,6 +65,7 @@ bool useRawExpat (const char *filename)
 		std::cerr << XML_ErrorString(XML_GetErrorCode(m_pParser)) << "\n";
 	return bSuccess;
 }
+#endif
 
 #ifdef HAVE_LIBXML2
 // No-op SAX2 callbacks, mirroring the no-op element handlers registered for expat.
@@ -100,6 +108,7 @@ bool useLibXml2 (const char *filename)
 }
 #endif
 
+#ifdef HAVE_PUGIXML
 bool usePugiXml (const char *filename)
 {
 	pugi::xml_document doc;
@@ -108,6 +117,7 @@ bool usePugiXml (const char *filename)
 		return false;
 	return true;
 }
+#endif
 
 bool useSpeedyXml (const char *filename)
 {
@@ -138,6 +148,7 @@ bool useSpeedyXml (const char *filename)
 	return true;
 }
 
+#ifdef HAVE_RAPIDXML
 bool useRapidXml (const char *filename)
 {
 	FILE *f = fopen(filename, "rb");
@@ -163,6 +174,7 @@ bool useRapidXml (const char *filename)
 	}
 	return true;
 }
+#endif
 
 int main (int argc, const char **argv)
 {
@@ -179,15 +191,20 @@ int main (int argc, const char **argv)
 		const char *name;
 		bool (*pfn) (const char *fn);
 	};
-	std::vector<ParserImpl> parsers = {
-		ParserImpl{"Expat", &useRawExpat},
-		ParserImpl{"PugiXml", &usePugiXml},
-		ParserImpl{"RapidXml", &useRapidXml},
-		ParserImpl{"SpeedyXml", &useSpeedyXml},
-	};
-#ifdef HAVE_LIBXML2
-	parsers.insert(parsers.begin() + 1, ParserImpl{"LibXml2", &useLibXml2});
+	std::vector<ParserImpl> parsers; // Whatever was available at build time (see CMakeLists), plus SpeedyXml.
+#ifdef HAVE_EXPAT
+	parsers.push_back(ParserImpl{"Expat", &useRawExpat});
 #endif
+#ifdef HAVE_LIBXML2
+	parsers.push_back(ParserImpl{"LibXml2", &useLibXml2});
+#endif
+#ifdef HAVE_PUGIXML
+	parsers.push_back(ParserImpl{"PugiXml", &usePugiXml});
+#endif
+#ifdef HAVE_RAPIDXML
+	parsers.push_back(ParserImpl{"RapidXml", &useRapidXml});
+#endif
+	parsers.push_back(ParserImpl{"SpeedyXml", &useSpeedyXml});
 	
 	double fileSize = [filename] () {
 		FILE *f = fopen(filename, "rb");

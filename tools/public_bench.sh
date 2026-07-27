@@ -22,7 +22,7 @@ UW=http://aiweb.cs.washington.edu/research/projects/xmltk/xmldata/data
 mkdir -p "$DATA_DIR"
 
 if [ ! -x "$BENCH" ]; then
-	echo "== bench tool not found at $BENCH; building it (needs expat, pugixml and rapidxml installed)"
+	echo "== bench tool not found at $BENCH; building it (external parsers are optional; runs whatever is installed)"
 	cmake -S . -B "$(dirname "$BENCH")" -DCMAKE_BUILD_TYPE=Release -DBUILD_BENCHMARK=ON
 	cmake --build "$(dirname "$BENCH")" -j "$(nproc)" --target bench
 fi

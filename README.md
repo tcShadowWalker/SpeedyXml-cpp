@@ -30,7 +30,7 @@ The picture holds across publicly available documents of different shapes (fetch
 
 ## Features
 
-- Extremely fast; *3 times faster* than the next-fastest parser (pugixml), **4.4 times faster** than the next-fastest streaming parser (libxml2), 12.7 times faster than expat
+- Extremely fast; *3 times faster* than the next-fastest parser (pugixml), **4 times faster** than the next-fastest streaming parser (libxml2), 12 times faster than expat
 - Simple, Sax-like Push model
 - Does not keep data in-memory: text and CDATA content is streamed out as it is scanned
 - Mostly zero-copy: callbacks receive views into the caller's input buffer. Some bytes are copied when xml-tags span across input-buffer boundaries.

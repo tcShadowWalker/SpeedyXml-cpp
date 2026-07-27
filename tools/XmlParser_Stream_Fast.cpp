@@ -105,7 +105,7 @@ int main (int argc, const char **argv)
 	
 	int exit_code = 0;
 	for(;;) {
-		char buf[4 * 4096];
+		char buf[16 * 4096];
 		int r = fread(buf, 1, sizeof(buf), f);
 		if (r == 0) {
 			if (!feof(f)) {
