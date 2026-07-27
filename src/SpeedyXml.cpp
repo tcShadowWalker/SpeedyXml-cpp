@@ -1,3 +1,7 @@
+// SpeedyXml - ultra-fast streaming xml parser.
+// Copyright (c) 2025-2026 Jan-Philip Stecker. BSD-3-Clause license; see ./LICENSE
+// SPDX-License-Identifier: BSD-3-Clause
+
 #include "SpeedyXml/SpeedyXml.h"
 #include <assert.h>
 #include <stdint.h>

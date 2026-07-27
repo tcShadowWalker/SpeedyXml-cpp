@@ -1,0 +1,8 @@
+# Build directories
+build*/
+
+# IDE / editor
+.vscode/
+.kdev4/
+*.kdev4
+

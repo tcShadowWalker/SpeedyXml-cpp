@@ -1,23 +1,78 @@
-= SpeedyXml =
+# SpeedyXml
 
-Ultra-fast streaming Xml-parser.
-Does not keep data in-memory, SAX-like model.
+Ultra-fast streaming Xml-parser for C++20.
+Does not keep data in-memory, SAX-like push model.
 
-Features:
-- Extremely fast; 3 times faster than the next-fastest parser (pugixml), 10 times faster than the next-fastest streaming parser (expat)
+## Benchmark
+
+Parsing a 235 MiB real-world Xml document, single core:
+
+| Parser        | Model         | Time       | Relative  |
+|---------------|---------------|-----------:|----------:|
+| **SpeedyXml** | streaming     | **0.33 s** | 1.0×      |
+| pugixml       | DOM           | 1.06 s     | 3.2×      |
+| RapidXml      | DOM (in-situ) | 1.29 s     | 3.9×      |
+| Expat         | streaming     | 3.59 s     | 10.8×     |
+
+That is ~700 MiB/s. Note that pugixml and RapidXml build a DOM and need the whole document in memory;<br/>
+Expat is the closest comparable streaming parser.
+
+Reproduce with `cmake -DBUILD_BENCHMARK=ON` (requires expat, pugixml and rapidxml) and `./bench <file.xml>`.
+
+## Features
+
+- Extremely fast; *3 times faster* than the next-fastest parser (pugixml), **10 times faster** than the next-fastest streaming parser (expat)
 - Simple, Sax-like Push model
-- Does not keep data in-memory
-- Mostly zero-copy. Some bytes are copied when xml-tags span across input-buffer boundaries.
-- Very little dynamic memory allocation; memory consumption is constant.
-- Resolves character references (like &#xa9; or &amp;)
-- Support for CDATA sections (<![CDATA[ ... ]]>)
+- Does not keep data in-memory: text and CDATA content is streamed out as it is scanned
+- Mostly zero-copy: callbacks receive views into the caller's input buffer. Some bytes are copied when xml-tags span across input-buffer boundaries.
+- Little dynamic memory allocation; memory consumption is constant.
+- Resolves character references (like `&#xa9;` or `&amp;`) in attribute values; `decodeXmlChars` is available for text content
+- Support for CDATA sections (`<![CDATA[ ... ]]>`), comments, `<!DOCTYPE>` (skipped), processing instructions (skipped)
+- Optional tag-nesting validation layer (`enableValidation_TagNesting`, throws `XmlValidationException`)
 
 That should be enough to handle the vast majority of xml-files out there.
 However, SpeedyXml does not support some rarely-used features of xml.
 
 Limitations:
-- Only supports UTF-8 encoded files
-- No support for documents using multiple xml-namespaces
-- No support for xml entity-references (<!ENTITY )
+
+- Only supports UTF-8 encoded files, little-endian hosts (enforced at compile time)
+- No support for xml entity-references (`<!ENTITY`); a `<!DOCTYPE` with an internal subset is rejected
 - Not a validating parser: It will not detect all invalid xml documents as being invalid. Some validation can be optionally enabled.
-- No Xml processing instructions (like XSLT)
+- Xml processing instructions are skipped, not reported
+- No namespace resolution: `xmlns` attributes and prefixed names (`ns:tag`) are passed through verbatim for the client to resolve
+
+## Usage
+
+```cpp
+#include <SpeedyXml/SpeedyXml.h>
+
+class MyHandler : public SpeedyXml::XmlParserInterface {
+	void openTag (std::string_view name, std::span<const XmlAttribute> attribs) override {
+		// attribute values arrive entity-decoded
+	}
+	void closeTag (std::string_view name) override {}
+	void rawTextData (std::string_view data, bool insideCData) override {
+		// streamed: may be called multiple times per text node; entities NOT decoded (see decodeXmlChars)
+	}
+};
+
+MyHandler handler;
+SpeedyXml::XmlStreamParser parser {&handler};
+
+std::ifstream file {"doc.xml", std::ios::binary};
+if (!parser.readStream(file))
+	std::cerr << "Bad xml: " << (parser.getError() ? parser.getError() : "unexpected end") << "\n";
+```
+
+Or push arbitrary slices yourself with `parser.feedInput(data, n)` (large slices, e.g. 1 MiB, give the best performance) and check `parser.isValidEndOfDocument()` at the end.
+
+## Building
+
+CMake (`add_subdirectory` + link `SpeedyXml`), or simply vendor the two files:
+`include/SpeedyXml/SpeedyXml.h` and `src/SpeedyXml.cpp`. Requires C++20 and a little-endian machine.
+
+Run the test suite with `cmake -B build && cmake --build build && ./build/tests/run_tests`, or just `./ci.sh`.
+
+## License
+
+BSD-3-Clause, see [LICENSE](LICENSE).

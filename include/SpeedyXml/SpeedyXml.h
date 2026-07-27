@@ -1,4 +1,8 @@
 #pragma once
+// SpeedyXml - ultra-fast streaming xml parser.
+// Copyright (c) 2025-2026 Jan-Philip Stecker. BSD-3-Clause license; see ./LICENSE
+// SPDX-License-Identifier: BSD-3-Clause
+
 #include <string>
 #include <vector>
 #include <span>
@@ -34,7 +38,7 @@ public:
 	virtual void openTag (std::string_view tagName, std::span<const XmlAttribute> attribs) {}
 	virtual void closeTag (std::string_view tagName) {}
 	/**
-	 * @brief Text data between opening or closing tag. Raw: entities are NOT decoded (unlike attributes).
+	 * @brief Text data between opening and closing tag. Raw: entities are NOT decoded (unlike attributes).
 	 * May be called multiple times for one text node or CDATA section (content is streamed, not accumulated).
 	 * @param insideCData We are inside a CDATA section.
 	 * If false, @ref XmlStreamParser::decodeXmlChars must be called if the text is of interest to the client.

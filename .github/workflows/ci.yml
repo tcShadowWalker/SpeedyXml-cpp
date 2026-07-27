@@ -1,0 +1,20 @@
+# Thin trigger only — all build/test logic is in ./ci.sh (runnable locally).
+name: CI
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { name: gcc,        cxx: g++ }
+          - { name: clang,      cxx: clang++ }
+          - { name: sanitizers, cxx: clang++, flags: "-fsanitize=address,undefined -g" }
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./ci.sh
+        env:
+          CXX: ${{ matrix.cxx }}
+          EXTRA_FLAGS: ${{ matrix.flags }}
