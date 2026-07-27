@@ -8,3 +8,6 @@ build*/
 
 bench_data/
 
+
+# Fuzzing work dir (tools/fuzz.sh)
+fuzz_work/

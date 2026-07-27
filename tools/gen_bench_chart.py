@@ -14,14 +14,15 @@
 
 import argparse, re, sys
 
-SERIES = ["SpeedyXml", "PugiXml", "RapidXml", "Expat"] # Fixed order: in-group position and palette slot
-MODEL = {"SpeedyXml": "streaming", "Expat": "streaming", "PugiXml": "DOM", "RapidXml": "DOM, in-situ"}
+SERIES = ["SpeedyXml", "PugiXml", "RapidXml", "Expat", "LibXml2"] # Fixed order: in-group position and palette slot
+MODEL = {"SpeedyXml": "streaming", "Expat": "streaming", "LibXml2": "streaming",
+         "PugiXml": "DOM", "RapidXml": "DOM, in-situ"}
 
 # Colors validated against GitHub's README surfaces (#ffffff / #0d1117) with the dataviz palette validator.
 THEME = {
-	"light": {"cat": ["#2a78d6", "#1baf7a", "#eda100", "#008300"], "accent": "#2a78d6", "dim": "#949288",
+	"light": {"cat": ["#2a78d6", "#1baf7a", "#eda100", "#008300", "#4a3aa7"], "accent": "#2a78d6", "dim": "#949288",
 	          "text": "#1f1e1d", "text2": "#52514e", "muted": "#6f6e67", "grid": "#e9e8e4"},
-	"dark": {"cat": ["#3987e5", "#199e70", "#c98500", "#008300"], "accent": "#3987e5", "dim": "#8b8a84",
+	"dark": {"cat": ["#3987e5", "#199e70", "#c98500", "#008300", "#9085e9"], "accent": "#3987e5", "dim": "#8b8a84",
 	         "text": "#e6e5e0", "text2": "#c3c2b7", "muted": "#8f8e85", "grid": "#26262b"},
 }
 FONT = "-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"

@@ -17,12 +17,17 @@ add_subdirectory(tools)
 if(BUILD_BENCHMARK)
 	find_package(expat)
 	find_package(pugixml)
+	find_package(LibXml2) # Optional: compiled in when present, run with 'bench --libxml2'
 
 	add_executable(bench CmpOtherParsers.cpp )
 	target_link_libraries(bench PUBLIC SpeedyXml
 		expat::expat
 		pugixml::pugixml
 	)
+	if(LibXml2_FOUND)
+		target_compile_definitions(bench PRIVATE HAVE_LIBXML2)
+		target_link_libraries(bench PUBLIC LibXml2::LibXml2)
+	endif()
 endif()
 
 # --- Testing ---

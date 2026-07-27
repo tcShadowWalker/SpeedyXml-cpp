@@ -7,6 +7,11 @@
 #include "expat.h"
 #include "rapidxml/rapidxml.hpp"
 #include "pugixml.hpp"
+#include <string.h>
+#include <vector>
+#ifdef HAVE_LIBXML2
+#include <libxml/parser.h>
+#endif
 
 // clang++ -O3 -o cmp CmpOtherParsers.cpp -lexpat
 // /usr/bin/time -v ./cmp xml/large.xml
@@ -53,6 +58,47 @@ bool useRawExpat (const char *filename)
 		std::cerr << XML_ErrorString(XML_GetErrorCode(m_pParser)) << "\n";
 	return bSuccess;
 }
+
+#ifdef HAVE_LIBXML2
+// No-op SAX2 callbacks, mirroring the no-op element handlers registered for expat.
+static void lx2StartElementNs (void *, const xmlChar *, const xmlChar *, const xmlChar *, int, const xmlChar **, int, int, const xmlChar **) {}
+static void lx2EndElementNs (void *, const xmlChar *, const xmlChar *, const xmlChar *) {}
+static void lx2SilentError (void *, const char *, ...) {}
+
+bool useLibXml2 (const char *filename)
+{
+	std::ifstream istr (filename, std::ios::in | std::ios::binary);
+	if (!istr.good()) {
+		std::cerr << "Failed to open file: " << filename << "\n";
+		return false;
+	}
+	xmlSAXHandler sax = {};
+	sax.initialized = XML_SAX2_MAGIC;
+	sax.startElementNs = &lx2StartElementNs;
+	sax.endElementNs = &lx2EndElementNs;
+	sax.error = &lx2SilentError;
+	sax.warning = &lx2SilentError;
+
+	xmlParserCtxtPtr ctxt = xmlCreatePushParserCtxt(&sax, nullptr, nullptr, 0, filename);
+	if (!ctxt)
+		return false;
+
+	bool ok = true;
+	for (bool done = false; !done; ) {
+		char buf[BUFF_SIZE];
+		istr.read(buf, sizeof(buf));
+		const auto lBytesRead = istr.gcount();
+		done = istr.eof();
+		if (xmlParseChunk(ctxt, buf, static_cast<int>(lBytesRead), done ? 1 : 0) != 0) {
+			ok = false;
+			break;
+		}
+	}
+	ok = ok && ctxt->wellFormed;
+	xmlFreeParserCtxt(ctxt);
+	return ok;
+}
+#endif
 
 bool usePugiXml (const char *filename)
 {
@@ -120,18 +166,28 @@ bool useRapidXml (const char *filename)
 
 int main (int argc, const char **argv)
 {
-	const char *filename = argv[1];
-	
+	const char *filename = nullptr;
+	for (int i = 1; i < argc; ++i) {
+		filename = argv[i];
+	}
+	if (!filename) {
+		std::cerr << "usage: bench <file.xml>\n";
+		return 1;
+	}
+
 	struct ParserImpl {
 		const char *name;
 		bool (*pfn) (const char *fn);
 	};
-	const ParserImpl parsers[] = {
+	std::vector<ParserImpl> parsers = {
 		ParserImpl{"Expat", &useRawExpat},
 		ParserImpl{"PugiXml", &usePugiXml},
 		ParserImpl{"RapidXml", &useRapidXml},
 		ParserImpl{"SpeedyXml", &useSpeedyXml},
 	};
+#ifdef HAVE_LIBXML2
+	parsers.insert(parsers.begin() + 1, ParserImpl{"LibXml2", &useLibXml2});
+#endif
 	
 	double fileSize = [filename] () {
 		FILE *f = fopen(filename, "rb");
