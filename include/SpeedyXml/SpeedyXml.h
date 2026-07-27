@@ -145,6 +145,7 @@ private:
 	}
 	
 	S handleTag (const char *openTagStart, const char *end);
+	S handleCloseTag (const char *openTagStart, const char *end);
 	void resetValidationLayer();
 
 	template<char t0, char t1, class Flush>
