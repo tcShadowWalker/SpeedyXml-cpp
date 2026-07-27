@@ -7,28 +7,30 @@ Does not keep data in-memory, SAX-like push model.
 
 Parsing a 235 MiB real-world Xml document, single core:
 
-| Parser        | Model         | Time       | Relative  |
-|---------------|---------------|-----------:|----------:|
-| **SpeedyXml** | streaming     | **0.33 s** | 1.0×      |
-| pugixml       | DOM           | 1.06 s     | 3.2×      |
-| RapidXml      | DOM (in-situ) | 1.29 s     | 3.9×      |
-| Expat         | streaming     | 3.59 s     | 10.8×     |
+| Parser        | Model            | Time       | Relative  |
+|---------------|------------------|-----------:|----------:|
+| **SpeedyXml** | streaming        | **0.34 s** | 1.0×      |
+| pugixml       | DOM              | 1.00 s     | 2.9×      |
+| RapidXml      | DOM (in-situ)    | 1.29 s     | 3.7×      |
+| libxml2       | streaming (SAX2) | 1.53 s     | 4.4×      |
+| Expat         | streaming        | 4.38 s     | 12.7×     |
 
-That is ~700 MiB/s. Note that pugixml and RapidXml build a DOM and need the whole document in memory;<br/>
-Expat is the closest comparable streaming parser.
+That is ~680 MiB/s. Note that pugixml and RapidXml build a DOM and need the whole document in memory;<br/>
+libxml2 and Expat are the comparable streaming parsers.
 
-Reproduce with `cmake -DBUILD_BENCHMARK=ON` (requires expat, pugixml and rapidxml) and `./bench <file.xml>`.
+Reproduce with `cmake -DBUILD_BENCHMARK=ON` (requires expat, pugixml, rapidxml; libxml2 optional)
+and `./bench <file.xml>`.
 
 The picture holds across publicly available documents of different shapes (fetch and rerun with [`./tools/public_bench.sh`](./tools/public_bench.sh)):
 
 <picture>
 	<source media="(prefers-color-scheme: dark)" srcset="assets/bench-datasets-dark.svg">
-	<img alt="Grouped bar chart: across the nasa, stackexchange, treebank, swissprot, dblp, psd7003, osm and wikipedia datasets, SpeedyXml parses 6.6 to 22.4 times faster than Expat; pugixml and RapidXml reach 1.5 to 7.8 times Expat's speed" src="assets/bench-datasets-light.svg">
+	<img alt="Grouped bar chart over 8 public datasets: no other parser reaches half of SpeedyXml's throughput on any document" src="assets/bench-datasets-light.svg">
 </picture>
 
 ## Features
 
-- Extremely fast; *3 times faster* than the next-fastest parser (pugixml), **10 times faster** than the next-fastest streaming parser (expat)
+- Extremely fast; *3 times faster* than the next-fastest parser (pugixml), **4.4 times faster** than the next-fastest streaming parser (libxml2), 12.7 times faster than expat
 - Simple, Sax-like Push model
 - Does not keep data in-memory: text and CDATA content is streamed out as it is scanned
 - Mostly zero-copy: callbacks receive views into the caller's input buffer. Some bytes are copied when xml-tags span across input-buffer boundaries.

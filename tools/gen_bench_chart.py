@@ -55,13 +55,6 @@ def bar_path(x, y, w, h, r, vertical):
 	        f"Q {x + w} {y + h} {x + w - r} {y + h} H {x} Z")
 
 
-def nice_ceil(v):
-	for step in (1, 2, 5, 10, 25, 50, 100, 200, 250, 500, 1000):
-		if v <= step * 5:
-			return step * -(-int(v) // step), step # Round up to a clean multiple
-	return v, v / 4
-
-
 def render_single(groups, mode, title, note):
 	t = THEME[mode]
 	rows = sorted(((p, s, groups[0][1]["size"] / s) for p, s in groups[0][1]["secs"].items()), key=lambda r: -r[2])
@@ -100,13 +93,13 @@ def render_grouped(groups, mode, title, note, relative):
 	base_y = top + plot_h
 
 	tput = {(ds, p): g["size"] / s for ds, g in groups for p, s in g["secs"].items()}
-	if relative: # Index each group to a common base, so documents of very different speed stay comparable.
-		base = {ds: (tput[(ds, "Expat")] if "Expat" in g["secs"] else min(tput[(ds, p)] for p in g["secs"]))
+	if relative: # Index each group to SpeedyXml, so documents of very different speed stay comparable.
+		base = {ds: (tput[(ds, "SpeedyXml")] if "SpeedyXml" in g["secs"] else max(tput[(ds, p)] for p in g["secs"]))
 		        for ds, g in groups}
 		tput = {(ds, p): v / base[ds] for (ds, p), v in tput.items()}
-	y_max, step = nice_ceil(max(tput.values()) * 1.08)
+	y_max = max(tput.values()) * 1.12 # Headroom for the value labels; without a y-axis there is nothing to keep round.
 	scale = plot_h / y_max
-	unit = "speedup over Expat" if relative else "MiB/s"
+	unit = "throughput relative to SpeedyXml" if relative else "MiB/s"
 
 	svg = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}" '
 	       f'font-family="{FONT}" role="img" aria-label="{title}">']
@@ -137,7 +130,7 @@ def render_grouped(groups, mode, title, note, relative):
 			svg.append(f'<path d="{bar_path(bx, base_y - h, bar_w, h, 4, True)}" fill="{t["cat"][si % len(t["cat"])]}"/>')
 			weight, ink = ("600", t["text2"]) if si == 0 else ("400", t["muted"])
 			# The unit is in the subtitle; only the subject series carries it, keeping neighbor labels collision-free.
-			label = (f"{mibs:.1f}&#215;" if si == 0 else f"{mibs:.1f}") if relative else f"{mibs:,.0f}"
+			label = (f"{mibs * 100:.0f}%" if si == 0 else f"{mibs * 100:.0f}") if relative else f"{mibs:,.0f}"
 			svg.append(f'<text x="{bx + bar_w / 2}" y="{base_y - h - 6}" font-size="10" font-weight="{weight}" '
 			           f'fill="{ink}" text-anchor="middle">{label}</text>')
 		svg.append(f'<text x="{cx}" y="{base_y + 20}" font-size="12.5" fill="{t["text"]}" text-anchor="middle">{ds}</text>')
@@ -153,7 +146,7 @@ def main():
 	ap.add_argument("--title", default=None)
 	ap.add_argument("--note", default=None)
 	ap.add_argument("--relative", action="store_true",
-	                help="grouped chart: plot per-document speedup over Expat instead of absolute MiB/s")
+	                help="grouped chart: plot per-document throughput relative to SpeedyXml (=100%%) instead of absolute MiB/s")
 	args = ap.parse_args()
 
 	groups = parse_results(sys.stdin)
