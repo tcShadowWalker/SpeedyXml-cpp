@@ -35,8 +35,8 @@ However, SpeedyXml does not support some rarely-used features of xml.
 
 Limitations:
 
-- Only supports UTF-8 encoded files, little-endian hosts (enforced at compile time)
-- No support for xml entity-references (`<!ENTITY`); a `<!DOCTYPE` with an internal subset is rejected
+- Only supports UTF-8 encoded files
+- No support for xml entity-references (`<!ENTITY`); a `<!DOCTYPE` with an internal subset is rejected. Entities declared in an external DTD (like `&auml;` in dblp.xml) are passed through undecoded.
 - Not a validating parser: It will not detect all invalid xml documents as being invalid. Some validation can be optionally enabled.
 - Xml processing instructions are skipped, not reported
 - No namespace resolution: `xmlns` attributes and prefixed names (`ns:tag`) are passed through verbatim for the client to resolve

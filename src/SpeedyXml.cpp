@@ -325,8 +325,11 @@ std::optional<std::string_view> XmlStreamParser::decodeXmlChars (std::string_vie
 			}
 
 			sc = res.ptr + 1;
-		} else { // Invalid.
-			return {};
+		} else {
+			// Unknown entity, e.g. one declared in a DTD we don't read (dblp uses &auml; etc.), or a bare '&'.
+			// Pass it through unchanged; the client can resolve it. Only broken numeric references (above) fail.
+			o.push_back('&');
+			sc = n + 1;
 		}
 	}
 	return std::string_view(&o[startCopyPos], o.size() - startCopyPos);

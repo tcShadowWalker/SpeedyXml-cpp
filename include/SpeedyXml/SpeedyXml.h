@@ -87,7 +87,8 @@ public:
 	 * @param rawIn xml-string containing potentially encoded attributes
 	 * @param buffer non-null string buffer used for storage if decoding is necessary. NOTE: Will be appended to. Caller must clear if desired.
 	 * @return a view of the decoded string. If no decoding was needed, it returns `rawIn`.
-	 * Optional will be unset when the input data contains characters that cannot be incoded in xml. 
+	 * Unknown named entities (e.g. `&auml;`, typically declared in a DTD we don't read) and bare '&' are
+	 * passed through unchanged. Optional will be unset for malformed numeric character references.
 	 */
 	static std::optional<std::string_view> decodeXmlChars (std::string_view rawIn, std::string *buffer);
 	

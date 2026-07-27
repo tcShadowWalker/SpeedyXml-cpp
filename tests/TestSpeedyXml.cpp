@@ -296,6 +296,8 @@ void test_entity_decoding() {
 	run_parse_test(R"(<r a="&lt;&gt;&amp;&quot;&apos;" t="&#65;&#x42;"/>)", {{TestEvent::OPEN, "r", {{"a", "<>&\"'"}, {"t", "AB"}}}, {TestEvent::CLOSE, "r"}});
 	// Note: Text nodes are not decoded by the parser, only attributes. This is a valid design choice.
 	run_parse_test(R"(<r>AT&amp;T</r>)", {{TestEvent::OPEN, "r"}, {TestEvent::TEXT, "AT&amp;T"}, {TestEvent::CLOSE, "r"}});
+	// Unknown entities (e.g. declared in a DTD we don't read, like &auml;) pass through unchanged
+	run_parse_test(R"(<r a="Sch&auml;uble &amp; Co"/>)", {{TestEvent::OPEN, "r", {{"a", "Sch&auml;uble & Co"}}}, {TestEvent::CLOSE, "r"}});
 }
 
 void test_malformed_xml() {
@@ -303,7 +305,7 @@ void test_malformed_xml() {
 	run_parse_test("<r a='v", {}, false);
 	run_parse_test("<r a=v>", {}, false);
 	run_parse_test("<r>text", {}, false);
-	run_parse_test(R"(<r a="&notanentity;"/>)", {}, false);
+	run_parse_test(R"(<r a="&#xZZ;"/>)", {}, false); // malformed numeric reference
 	run_parse_test("<r>trailing", {}, false);
 	run_parse_test("<r/>junk", {}, false); // non-whitespace data after the root element
 	run_parse_test(R"(<r a=">)", {}, false); // unterminated attribute value containing '>'
@@ -356,8 +358,8 @@ void test_decode_function() {
 	ASSERT(res.has_value() && *res == "AB" && buf == "AB");
 
 	buf.clear();
-	res = SpeedyXml::XmlStreamParser::decodeXmlChars("&bogus;", &buf);
-	ASSERT(!res.has_value());
+	res = SpeedyXml::XmlStreamParser::decodeXmlChars("&bogus;", &buf); // unknown entity: passed through
+	ASSERT(res.has_value() && *res == "&bogus;");
 	
 	buf.clear();
 	res = SpeedyXml::XmlStreamParser::decodeXmlChars("&#65", &buf);
@@ -365,7 +367,7 @@ void test_decode_function() {
 
 	buf.clear();
 	res = SpeedyXml::XmlStreamParser::decodeXmlChars("abc&", &buf); // '&' at the very end: must not read out of bounds
-	ASSERT(!res.has_value());
+	ASSERT(res.has_value() && *res == "abc&");
 
 	buf.clear();
 	res = SpeedyXml::XmlStreamParser::decodeXmlChars("&#x7F;&#x7FF;&#xFFFF;", &buf); // UTF-8 length boundaries; no overlong encodings
