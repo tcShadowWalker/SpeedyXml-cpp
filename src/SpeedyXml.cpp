@@ -26,11 +26,12 @@ void XmlStreamParser::reset() {
 	fireTextEvent = true;
 	curPos = 0;
 	tmpPosOff = 0;
+	pendingQuote = 0;
 	lastBuffer.clear();
 	tmpBuf.clear();
 	errMsg = nullptr;
 	if (flags & FL_HAS_VALIDATION) // Keep the installed validation layer, but clear its state.
-		((ValidationLayer*)cb)->reset();
+		resetValidationLayer();
 }
 
 bool XmlStreamParser::feedInput (const char * const data, int nBytes)
@@ -139,7 +140,20 @@ _start:
 	}
 	_SearchOpeningTag_Close:
 	{
-		auto *endTag = (const char *)memchr(c, '>', ce - c);
+		const char *scanFrom = c;
+		if (pendingQuote) { // Last '>' was inside this quoted attribute value; the real tag end comes after its closing quote.
+			auto *q = (const char *)memchr(c, pendingQuote, ce - c);
+			if (!q) { // Value continues in the next chunk.
+				lastBuffer.append(c, ce);
+				s = InOpenTag;
+				curPos += nBytes;
+				tmpPosOff = 0;
+				return true;
+			}
+			pendingQuote = 0;
+			scanFrom = q + 1;
+		}
+		auto *endTag = (const char *)memchr(scanFrom, '>', ce - scanFrom);
 		if (endTag == nullptr) { // Opening tag across buffer boundary.
 			if (lastBuffer.empty()) { // First buffered slice.
 				if ( (ce - c) >= 4 && strncmp(c, "<!--", 4) == 0 ) {
@@ -165,18 +179,21 @@ _start:
 		}
 		tmpPosOff = c - data;
 		if (!lastBuffer.empty()) { // Had tag across buffer boundary. Need to copy current remainder.
-			
+
 			lastBuffer.append(c, endTag+1);
 			if (s = handleTag(lastBuffer.data(), lastBuffer.data() + lastBuffer.size() - 1); s == Invalid)
 				return false;
-			lastBuffer.clear();
+			if (s != InOpenTag) // InOpenTag: that '>' was inside a quoted attribute value; keep collecting this tag.
+				lastBuffer.clear();
 		}
 		else {
 			if (s = handleTag(c, endTag); s == Invalid)
 				return false;
+			if (s == InOpenTag) // That '>' was inside a quoted attribute value; keep collecting this tag.
+				lastBuffer.append(c, endTag+1);
 		}
 		c = endTag + 1;
-		goto _start; // Parsed OpeningTag; we're back to another Text.
+		goto _start; // Parsed OpeningTag; we're back to another Text. (Or still in this tag, if s == InOpenTag.)
 	}
 	// Unreachable.
 }
@@ -334,7 +351,12 @@ bool XmlStreamParser::parseAttributes(const char *c, const char *end, int *nAttr
 		partStart = ++c;
 		
 		c = (const char *)memchr(partStart, attribOpenQuote, end - partStart);
-		if (!c) { return malformedXml("Bad attribute value: Expected quotation mark at end"); }
+		if (!c) {
+			// No closing quote in this tag slice: the '>' that ended the slice sits inside this value ('>' is
+			// legal there). Signal the caller to keep scanning; a truly unterminated quote runs into end-of-document.
+			pendingQuote = attribOpenQuote;
+			return false;
+		}
 		
 		at.value = std::string_view(partStart, c);
 		
@@ -394,8 +416,13 @@ XmlStreamParser::S XmlStreamParser::handleTag (const char *openTagStart, const c
 		--end;
 	auto *tagNameE = std::find_first_of(openTagStart, end, wspace.begin(), wspace.end()); // Returns end when there is no whitespace, i.e. no attributes.
 	int numAttrs = 0;
-	if (tagNameE != end && !parseAttributes(tagNameE, end, &numAttrs))
+	if (tagNameE != end && !parseAttributes(tagNameE, end, &numAttrs)) {
+		if (pendingQuote) { // Not the real tag end; retry with more input.
+			tmpBuf.clear(); // Drop decodes of this aborted attempt; the retry decodes everything again.
+			return InOpenTag;
+		}
 		return Invalid;
+	}
 	//
 	const std::string_view tagName(openTagStart+1, tagNameE);
 	cb->openTag(tagName, std::span(&attrs[0], numAttrs));
@@ -458,6 +485,10 @@ private:
 	std::string nameBuf;
 	std::vector<uint32_t /*tagNameLen*/> nesting;
 };
+
+void XmlStreamParser::resetValidationLayer() { // Out-of-line: reset() sits above the ValidationLayer definition.
+	((ValidationLayer*)cb)->reset();
+}
 
 void XmlStreamParser::enableValidation_TagNesting (int maxDepth) {
 	if (flags & FL_HAS_VALIDATION) return;

@@ -115,6 +115,7 @@ private:
 		FL_HAS_VALIDATION = 1U << 0,
 	};
 	unsigned char flags = 0; // Not cleared by reset(): an installed validation layer survives it.
+	char pendingQuote = 0; // Set when the tag-end scan cut inside this quoted attribute value; the real '>' comes after its closing quote.
 	bool fireTextEvent;
 	unsigned tmpPosOff;
 	std::size_t curPos;
@@ -133,6 +134,7 @@ private:
 	}
 	
 	S handleTag (const char *openTagStart, const char *end);
+	void resetValidationLayer();
 	bool parseAttributes(const char *c, const char *end, int *nAttrs);
 	const char *handleXmlHeader (const char *headStart, const char *end);
 	

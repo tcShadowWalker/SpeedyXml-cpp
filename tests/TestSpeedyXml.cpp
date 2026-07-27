@@ -188,6 +188,12 @@ void test_attributes() {
 	// Two decoded attributes: the second decode must not invalidate the first one's view (tmpBuf reallocation)
 	std::string big(200, 'x');
 	run_parse_test("<r a=\"&amp;\" b=\"" + big + "&lt;\"/>", {{TestEvent::OPEN, "r", {{"a", "&"}, {"b", big + "<"}}}, {TestEvent::CLOSE, "r"}});
+
+	// Unescaped '>' is legal inside quoted attribute values
+	run_parse_test(R"(<r a="x>y"/>)", {{TestEvent::OPEN, "r", {{"a", "x>y"}}}, {TestEvent::CLOSE, "r"}});
+	run_parse_test(R"(<r a=">>>" b="1>2"><c d='>'/></r>)", {{TestEvent::OPEN, "r", {{"a", ">>>"}, {"b", "1>2"}}},
+		{TestEvent::OPEN, "c", {{"d", ">"}}}, {TestEvent::CLOSE, "c"}, {TestEvent::CLOSE, "r"}});
+	run_parse_test(R"(<r a="&lt;x>y" b="z"/>)", {{TestEvent::OPEN, "r", {{"a", "<x>y"}, {"b", "z"}}}, {TestEvent::CLOSE, "r"}});
 }
 
 void test_text_and_cdata() {
@@ -274,6 +280,7 @@ void test_malformed_xml() {
 	run_parse_test("<r>text", {}, false);
 	run_parse_test(R"(<r a="&notanentity;"/>)", {}, false);
 	run_parse_test("<r>trailing", {}, false);
+	run_parse_test(R"(<r a=">)", {}, false); // unterminated attribute value containing '>'
 }
 
 void test_validation_layer() {
