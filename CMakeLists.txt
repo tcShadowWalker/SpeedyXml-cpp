@@ -7,7 +7,7 @@ set(BUILD_BENCHMARK OFF CACHE BOOL "" )
 option(BUILD_TESTS "Build the testing suite" ON)
 option(BUILD_TOOLS "Build local testing tools" OFF)
 
-add_library(SpeedyXml STATIC src/SpeedyXml.cpp)
+add_library(SpeedyXml STATIC src/SpeedyXml.cpp src/SpeedyXmlDispatcher.cpp)
 target_include_directories(SpeedyXml PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 if(BUILD_TOOLS)
