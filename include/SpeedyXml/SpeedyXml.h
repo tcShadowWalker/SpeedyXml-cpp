@@ -40,6 +40,7 @@ public:
 	/**
 	 * @brief Text data between opening and closing tag. Raw: entities are NOT decoded (unlike attributes).
 	 * May be called multiple times for one text node or CDATA section (content is streamed, not accumulated).
+	 * Chunk boundaries never split a decodable character reference,
 	 * @param insideCData We are inside a CDATA section.
 	 * If false, @ref XmlStreamParser::decodeXmlChars must be called if the text is of interest to the client.
 	 */
@@ -135,6 +136,7 @@ private:
 	unsigned tmpPosOff;
 	unsigned maxBufSize = 1 << 20; // 1 MiB; see setMaxBufferSize
 	std::size_t curPos;
+	// State-depdnt carry-over across slice bounds: partial xml tag, comment/CDATA termn tail. Or InText: charact reference
 	std::string lastBuffer;
 	std::string tmpBuf;
 	std::vector<XmlAttribute> attrs;

@@ -341,6 +341,50 @@ void test_validation_layer() {
 	ASSERT(p.isValidEndOfDocument());
 }
 
+void test_text_chunk_entity_guarantee() {
+	// Text chunks must never end inside a decodable reference, regardless of how the input is sliced:
+	// decoding every non-CDATA chunk independently must work and yield the same total content.
+	class ChunkDecodeCallback : public SpeedyXml::XmlParserInterface {
+	public:
+		std::string decodedText;
+		bool decodeFailed = false;
+		void rawTextData(std::string_view data, bool insideCData) override {
+			if (insideCData) {
+				decodedText.append(data);
+				return;
+			}
+			std::string buf;
+			auto res = SpeedyXml::XmlStreamParser::decodeXmlChars(data, &buf);
+			if (!res) { decodeFailed = true; return; }
+			decodedText.append(*res);
+		}
+	};
+
+	const std::string xml = "<r>A&amp;B &#x10FFFF;<![CDATA[&amp;]]>&lt;tail&gt; &quot;q&apos; XY &"
+		" Z<b>&#65;</b>end</r>";
+	const std::string expected = "A&B \xF4\x8F\xBF\xBF&amp;<tail> \"q' XY & ZAend";
+	for (size_t chunk = 1; chunk <= xml.size() + 1; ++chunk) {
+		ChunkDecodeCallback cb;
+		SpeedyXml::XmlStreamParser p(&cb);
+		for (size_t i = 0; i < xml.size(); i += chunk)
+			ASSERT(p.feedInput(xml.data() + i, std::min(chunk, xml.size() - i)));
+		ASSERT(p.isValidEndOfDocument());
+		ASSERT(!cb.decodeFailed);
+		if (cb.decodedText != expected)
+			throw TestException("Decoded text mismatch for chunk size " + std::to_string(chunk) + ": '" + cb.decodedText + "'");
+	}
+
+	// A reference cut by the end of the document is trailing non-whitespace text: invalid, even though
+	// the delivered part of the trailing text (" ") is pure whitespace and the "&am" is still held back.
+	{
+		ChunkDecodeCallback cb;
+		SpeedyXml::XmlStreamParser p(&cb);
+		const std::string bad = "<r/> &am";
+		ASSERT(p.feedInput(bad.data(), bad.size()));
+		ASSERT(!p.isValidEndOfDocument());
+	}
+}
+
 void test_decode_function() {
 	std::string buf;
 	std::optional<std::string_view> res;
@@ -390,6 +434,7 @@ int main(int, char**) {
 	test("Malformed XML", test_malformed_xml);
 	test("Validation Layer", test_validation_layer);
 	test("Standalone Decode Function", test_decode_function);
+	test("Text Chunk Entity Guarantee", test_text_chunk_entity_guarantee);
 	test("Xml Processing Instructions",  test_processing_instruction);
 	test("Doctype", test_doctype);
 	test("Max Buffer Size", test_max_buffer_size);

@@ -18,8 +18,7 @@ Parsing a 235 MiB real-world Xml document, single core:
 That is ~680 MiB/s. Note that pugixml and RapidXml build a DOM and need the whole document in memory;<br/>
 libxml2 and Expat are the comparable streaming parsers.
 
-Reproduce with `cmake -DBUILD_BENCHMARK=ON` (requires expat, pugixml, rapidxml; libxml2 optional)
-and `./bench <file.xml>`.
+Reproduce with `cmake -DBUILD_BENCHMARK=ON` (compare with expat, pugixml, rapidxml, libxml2) and `./bench <file.xml>`.
 
 The picture holds across publicly available documents of different shapes (fetch and rerun with [`./tools/public_bench.sh`](./tools/public_bench.sh)):
 

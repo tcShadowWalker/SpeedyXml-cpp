@@ -19,6 +19,10 @@ namespace SpeedyXml {
 static const inline std::string_view wspace = " \t\r\n";
 inline bool _isSpace(int c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
 
+/// Longest decodable character/entity reference. Text chunks are never split inside a reference of up to
+/// this length (see rawTextData); an '&' further from a slice boundary cannot start a decodable reference.
+static constexpr std::size_t maxEntityRefLen = sizeof("&#x10FFFF;") - 1;
+
 /// Find the end of a tag name: the first byte <= 0x20. Name characters are all > 0x20 (UTF-8 bytes >= 0x80 included).
 /// SWAR, 8 bytes per step; ~4x faster than a per-byte loop for typical names. May read up to `end` (the tag's '>').
 static inline const char *findNameEnd (const char *p, const char *end)
@@ -59,7 +63,23 @@ bool XmlStreamParser::feedInput (const char * const data, int nBytes)
 	assert (nBytes >= 1);
 	const char *c = data, *ce = data + nBytes;
 	tmpPosOff = 0;
-	
+
+	if (s == InText && !lastBuffer.empty()) { // Complete or reject the entity reference cut by the last slice boundary.
+		for (;;) {
+			const char ch = *c;
+			if (ch == '<' || _isSpace(ch))
+				break; // A reference contains neither markup nor whitespace: the held bytes are plain text.
+			lastBuffer.push_back(ch);
+			++c;
+			if (ch == ';' || lastBuffer.size() >= maxEntityRefLen)
+				break; // Complete - or too long to be a decodable reference.
+			if (c == ce)
+				goto _needMore; // Tiny slice, still undecided: keep holding.
+		}
+		textEvent(lastBuffer, false);
+		lastBuffer.clear();
+	}
+
 _start:
 	if (s == InText) {}
 	else if (s == InOpenTag) {
@@ -91,9 +111,28 @@ _start:
 		auto *endText = (const char *)memchr(c, '<', ce - c);
 		if (endText == nullptr) { // Text continues in the next slice: deliver this part right away.
 			if (c != ce) {
-				textEvent(std::string_view(c, ce), false);
-				if (!trailingText && std::string_view(c, ce).find_first_not_of(wspace) != std::string_view::npos)
+				const char *flushEnd = ce;
+				if (fireTextEvent) {
+					// Hold back a reference the slice boundary may have cut, so a chunk never ends inside one
+					// (see rawTextData). Only the last maxEntityRefLen-1 bytes can start a still-decodable one.
+					const char *const scanLow = (ce - c) < (std::ptrdiff_t)maxEntityRefLen ? c : ce - (maxEntityRefLen - 1);
+					for (const char *p = ce - 1; p >= scanLow; --p) {
+						if (*p == ';' || _isSpace(*p))
+							break;
+						if (*p == '&') {
+							flushEnd = p;
+							break;
+						}
+					}
+				}
+				if (flushEnd != c)
+					textEvent(std::string_view(c, flushEnd), false);
+				if (flushEnd != ce) { // The held bytes start with '&': non-whitespace, trailing until more arrives.
+					lastBuffer.assign(flushEnd, ce); // Empty in InText until here; resolved at the next feedInput.
 					trailingText = true; // Invalid if the document ends without another tag; see isValidEndOfDocument.
+				}
+				else if (!trailingText && std::string_view(c, ce).find_first_not_of(wspace) != std::string_view::npos)
+					trailingText = true;
 			}
 			goto _needMore;
 		}
